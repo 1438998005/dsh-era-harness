@@ -108,22 +108,26 @@ echo
 echo "==> 6/6 等 GitHub Actions 发布并验货"
 echo "Actions: https://github.com/${REPO_SLUG}/actions"
 URL="https://github.com/${REPO_SLUG}/releases/download/${TAG}/${TARBALL}"
+
+TMP_TGZ="$(mktemp)"
+TMP_LIST="$(mktemp)"
+trap 'rm -f "$TMP_TGZ" "$TMP_LIST"' EXIT
+
+# 不用 HEAD 探测：GitHub 的 release-assets 跳转对 HEAD 不友好，会误报超时。
+OK=0
 for _ in $(seq 1 90); do
-  if curl -fsIL "$URL" >/dev/null 2>&1; then
+  if curl -fsSL "$URL" -o "$TMP_TGZ" 2>/dev/null; then
+    OK=1
     break
   fi
   sleep 5
 done
 
-if ! curl -fsIL "$URL" >/dev/null 2>&1; then
+if [ "$OK" -ne 1 ]; then
   echo "等待超时：Release 资产还没出现。先看 Actions 日志：https://github.com/${REPO_SLUG}/actions" >&2
   exit 1
 fi
 
-TMP_TGZ="$(mktemp)"
-TMP_LIST="$(mktemp)"
-trap 'rm -f "$TMP_TGZ" "$TMP_LIST"' EXIT
-curl -fsSL "$URL" -o "$TMP_TGZ"
 tar -tzf "$TMP_TGZ" > "$TMP_LIST"
 grep -qx "package/lib/index.js" "$TMP_LIST"
 echo
