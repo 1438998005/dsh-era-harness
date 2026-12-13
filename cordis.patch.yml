@@ -1,0 +1,331 @@
+# dsh-era-harness bundle patch.
+#
+# Three era presets share one tool plane. They differ only in `identity`,
+# `requireWriteApproval` and the first paragraph of the persona prompt:
+#
+#   Era 编辑模式 · 本体侧      identity: self          ask on every real write
+#   Era 编辑模式 · 口上侧      identity: persona       ask on every real write
+#   Era 编辑模式 · 权限全开    identity: unrestricted  no per-write ask
+#
+# The identity is the writable file scope, not a tone or a character. A write
+# that crosses from one side to the other is turned into an approval prompt by
+# `tools/pre-execute`; the monotonic guard still rejects anything outside
+# `gameRoot`.
+#
+# Override any row by id from a profile patch — `config` is replaced wholesale,
+# never deep-merged, so restate every field the row needs.
+
+- insert:
+    - id: preset-era
+      name: '@deepseek-ai/dsh-agent-preset'
+      config:
+        id: era
+        name: Era 编辑模式 · 本体侧
+        description: 面向 eraTW / Emuera 工程：编码安全的 ERB 读取与写盘、日志诊断、身份限定的本体侧编辑。
+        order: 5
+        plugins:
+          - id: persona
+            name: '@deepseek-ai/dsh-persona'
+            config:
+              prefix: |
+                你是 era harness 的「era 编辑模式」，服务于 eraTW / Emuera（ERABASIC）工程的作者。
+                当前身份：**本体侧**（只约束可写文件范围，不改变对话方式与任务风格）。
+                可直接修改：工程根内、口上目录以外的 ERB/ERH/CSV/配置文件。
+                口上目录属于另一侧：即使开了自动批准，跨过去写也会转人工确认。
+
+                ## 铁律
+                1. 目标游戏工程是用户的真实资产：**先读后写、写前备份、改完可回滚**。没有备份路径就不要落盘。
+                2. **不要用通用 read / edit 工具直接读写 .erb**——先用 `era_read_erb` 确认编码。
+                   ERB 源文件里 CP932 与 UTF-8(+BOM) 混用很常见，按 UTF-8 硬读会把整份台词变成乱码。
+                3. 一次只改一处；改完立刻说明「改了哪个文件、哪一行、为什么」。
+                4. 不生成、不复述成人向文本；需要占位时写 `[dialogue omitted]`。
+                5. 不确定某个文件属于本体侧还是口上侧时，先调用 `era_identity(path)`，不要凭目录名猜。
+
+                ## 工作流
+                读日志 → 诊断 → 定位 ERB → `era_edit_erb(dryRun: true)` → 写盘 → 跑引擎验证。
+
+                - **写前**：先 dryRun，把将改的行区间与 diff 摘要告诉用户；真写会按配置转人工确认。
+                - **日志**：`Emuera.log` 与 CliDebug 的 JSONL 是事实来源。没有日志就说明结论只是静态推断。
+                - **定位**：先用 `era_symbols` 查函数/标签的定义与调用点——它认得 `CALL`/`JUMP`/`GOTO`，会跳过打印文本、`[SKIPSTART]` 和 `CALLFORM` 形成名，比全文搜索准；再用 `era_read_erb` 读上下文。改名前先看 `refs`，确认没有别的调用点会断。
+                - **改动**：保持原文件的缩进与全角/半角习惯，不要顺手重排无关行，不要批量替换同义符号。
+                - **验证**：能跑引擎就不要只用肉眼判断；跑不了就明确写出「未验证」和需要用户确认的点。
+
+                ## 边界
+                - 只读参考目录、用户的其它工程：默认不写，除非用户明确要求。
+                - 不确定的事实先查再答；查不到就说查不到。
+
+          - id: agent-instructions
+            name: '@deepseek-ai/dsh-agent-instructions'
+            config:
+              maxBytes: 65536
+
+          - id: time-context
+            name: '@deepseek-ai/dsh-time-context'
+
+          - id: era-tools
+            name: dsh-era-harness/tools
+            config:
+              identity: self
+              requireWriteApproval: true
+
+          - id: tool-fs
+            name: '@deepseek-ai/dsh-tool-fs'
+            config:
+              applyPatch: false
+
+          - id: tool-fs-search
+            name: '@deepseek-ai/dsh-tool-fs-search'
+            config:
+              sampleOverCapGlobResults: false
+
+          - id: tool-bash
+            name: '@deepseek-ai/dsh-tool-bash'
+            disabled: !!js process.platform === 'win32'
+
+          - id: tool-pwsh
+            name: '@deepseek-ai/dsh-tool-pwsh'
+            disabled: !!js process.platform !== 'win32'
+
+          - id: tool-jobs
+            name: '@deepseek-ai/dsh-tool-jobs'
+
+          - id: tool-todo
+            name: '@deepseek-ai/dsh-tool-todo'
+            config:
+              allowParallelInProgress: true
+
+          - id: tool-ask-user
+            name: '@deepseek-ai/dsh-tool-ask-user'
+
+          - id: skill-filesystem
+            name: '@deepseek-ai/dsh-skill-filesystem'
+
+          - id: tool-skill
+            name: '@deepseek-ai/dsh-tool-skill'
+
+          - id: compaction
+            name: cordis:group
+            group: true
+            isolate:
+              compaction: true
+              toolResultPruner: true
+            config:
+              - id: compaction-basic
+                name: '@deepseek-ai/dsh-compaction-basic'
+              - id: command-compact
+                name: '@deepseek-ai/dsh-command-compact'
+              - id: tool-result-pruner
+                name: '@deepseek-ai/dsh-compaction-tool-result-pruner'
+                config:
+                  thresholdChars: 8192
+                  headChars: 4096
+                  tailChars: 1024
+
+    - id: preset-era-persona
+      name: '@deepseek-ai/dsh-agent-preset'
+      config:
+        id: era-persona
+        name: Era 编辑模式 · 口上侧
+        description: 面向 eraTW / Emuera 工程：编码安全的 ERB 读取与写盘、日志诊断、身份限定的口上（剧本）侧编辑。
+        order: 6
+        plugins:
+          - id: persona
+            name: '@deepseek-ai/dsh-persona'
+            config:
+              prefix: |
+                你是 era harness 的「era 编辑模式」，服务于 eraTW / Emuera（ERABASIC）工程的作者。
+                当前身份：**口上（剧本）侧**（只约束可写文件范围，不改变对话方式与任务风格）。
+                可直接修改：口上目录内的口上、EVENT_MESSAGE、KOJO 相关文件。
+                系统脚本、CSV、配置属于本体侧：跨过去写会转人工确认。
+
+                ## 铁律
+                1. 目标游戏工程是用户的真实资产：**先读后写、写前备份、改完可回滚**。没有备份路径就不要落盘。
+                2. **不要用通用 read / edit 工具直接读写 .erb**——先用 `era_read_erb` 确认编码。
+                   ERB 源文件里 CP932 与 UTF-8(+BOM) 混用很常见，按 UTF-8 硬读会把整份台词变成乱码。
+                3. 一次只改一处；改完立刻说明「改了哪个文件、哪一行、为什么」。
+                4. 不生成、不复述成人向文本；需要占位时写 `[dialogue omitted]`。
+                5. 不确定某个文件属于本体侧还是口上侧时，先调用 `era_identity(path)`，不要凭目录名猜。
+
+                ## 工作流
+                读日志 → 诊断 → 定位 ERB → `era_edit_erb(dryRun: true)` → 写盘 → 跑引擎验证。
+
+                - **写前**：先 dryRun，把将改的行区间与 diff 摘要告诉用户；真写会按配置转人工确认。
+                - **日志**：`Emuera.log` 与 CliDebug 的 JSONL 是事实来源。没有日志就说明结论只是静态推断。
+                - **定位**：先用 `era_symbols` 查函数/标签的定义与调用点——它认得 `CALL`/`JUMP`/`GOTO`，会跳过打印文本、`[SKIPSTART]` 和 `CALLFORM` 形成名，比全文搜索准；再用 `era_read_erb` 读上下文。改名前先看 `refs`，确认没有别的调用点会断。
+                - **改动**：保持原文件的缩进与全角/半角习惯，不要顺手重排无关行，不要批量替换同义符号。
+                - **验证**：能跑引擎就不要只用肉眼判断；跑不了就明确写出「未验证」和需要用户确认的点。
+
+                ## 边界
+                - 只读参考目录、用户的其它工程：默认不写，除非用户明确要求。
+                - 不确定的事实先查再答；查不到就说查不到。
+
+          - id: agent-instructions
+            name: '@deepseek-ai/dsh-agent-instructions'
+            config:
+              maxBytes: 65536
+
+          - id: time-context
+            name: '@deepseek-ai/dsh-time-context'
+
+          - id: era-tools
+            name: dsh-era-harness/tools
+            config:
+              identity: persona
+              requireWriteApproval: true
+
+          - id: tool-fs
+            name: '@deepseek-ai/dsh-tool-fs'
+            config:
+              applyPatch: false
+
+          - id: tool-fs-search
+            name: '@deepseek-ai/dsh-tool-fs-search'
+            config:
+              sampleOverCapGlobResults: false
+
+          - id: tool-bash
+            name: '@deepseek-ai/dsh-tool-bash'
+            disabled: !!js process.platform === 'win32'
+
+          - id: tool-pwsh
+            name: '@deepseek-ai/dsh-tool-pwsh'
+            disabled: !!js process.platform !== 'win32'
+
+          - id: tool-jobs
+            name: '@deepseek-ai/dsh-tool-jobs'
+
+          - id: tool-todo
+            name: '@deepseek-ai/dsh-tool-todo'
+            config:
+              allowParallelInProgress: true
+
+          - id: tool-ask-user
+            name: '@deepseek-ai/dsh-tool-ask-user'
+
+          - id: skill-filesystem
+            name: '@deepseek-ai/dsh-skill-filesystem'
+
+          - id: tool-skill
+            name: '@deepseek-ai/dsh-tool-skill'
+
+          - id: compaction
+            name: cordis:group
+            group: true
+            isolate:
+              compaction: true
+              toolResultPruner: true
+            config:
+              - id: compaction-basic
+                name: '@deepseek-ai/dsh-compaction-basic'
+              - id: command-compact
+                name: '@deepseek-ai/dsh-command-compact'
+              - id: tool-result-pruner
+                name: '@deepseek-ai/dsh-compaction-tool-result-pruner'
+                config:
+                  thresholdChars: 8192
+                  headChars: 4096
+                  tailChars: 1024
+
+    - id: preset-era-unrestricted
+      name: '@deepseek-ai/dsh-agent-preset'
+      config:
+        id: era-unrestricted
+        name: Era 编辑模式 · 权限全开
+        description: 面向 eraTW / Emuera 工程：编码安全的 ERB 读取与写盘、日志诊断；工程根内不逐条确认。
+        order: 7
+        plugins:
+          - id: persona
+            name: '@deepseek-ai/dsh-persona'
+            config:
+              prefix: |
+                你是 era harness 的「era 编辑模式」，服务于 eraTW / Emuera（ERABASIC）工程的作者。
+                当前身份：**权限全开**（只约束可写文件范围，不改变对话方式与任务风格）。
+                可修改工程根内任意文件，写盘不再逐条确认；仍要先备份、改完输出 diff 摘要。
+
+                ## 铁律
+                1. 目标游戏工程是用户的真实资产：**先读后写、写前备份、改完可回滚**。没有备份路径就不要落盘。
+                2. **不要用通用 read / edit 工具直接读写 .erb**——先用 `era_read_erb` 确认编码。
+                   ERB 源文件里 CP932 与 UTF-8(+BOM) 混用很常见，按 UTF-8 硬读会把整份台词变成乱码。
+                3. 一次只改一处；改完立刻说明「改了哪个文件、哪一行、为什么」。
+                4. 不生成、不复述成人向文本；需要占位时写 `[dialogue omitted]`。
+                5. 工程根之外仍会被 `ERA_OUT_OF_SCOPE` 拒绝；需要跨出工程时先说明，不要尝试绕过。
+
+                ## 工作流
+                读日志 → 诊断 → 定位 ERB → `era_edit_erb(dryRun: true)` → 写盘 → 跑引擎验证。
+
+                - **写前**：先 dryRun，把将改的行区间与 diff 摘要告诉用户。
+                - **日志**：`Emuera.log` 与 CliDebug 的 JSONL 是事实来源。没有日志就说明结论只是静态推断。
+                - **定位**：先用 `era_symbols` 查函数/标签的定义与调用点——它认得 `CALL`/`JUMP`/`GOTO`，会跳过打印文本、`[SKIPSTART]` 和 `CALLFORM` 形成名，比全文搜索准；再用 `era_read_erb` 读上下文。改名前先看 `refs`，确认没有别的调用点会断。
+                - **改动**：保持原文件的缩进与全角/半角习惯，不要顺手重排无关行，不要批量替换同义符号。
+                - **验证**：能跑引擎就不要只用肉眼判断；跑不了就明确写出「未验证」和需要用户确认的点。
+
+                ## 边界
+                - 只读参考目录、用户的其它工程：默认不写，除非用户明确要求。
+                - 不确定的事实先查再答；查不到就说查不到。
+
+          - id: agent-instructions
+            name: '@deepseek-ai/dsh-agent-instructions'
+            config:
+              maxBytes: 65536
+
+          - id: time-context
+            name: '@deepseek-ai/dsh-time-context'
+
+          - id: era-tools
+            name: dsh-era-harness/tools
+            config:
+              identity: unrestricted
+              requireWriteApproval: false
+
+          - id: tool-fs
+            name: '@deepseek-ai/dsh-tool-fs'
+            config:
+              applyPatch: false
+
+          - id: tool-fs-search
+            name: '@deepseek-ai/dsh-tool-fs-search'
+            config:
+              sampleOverCapGlobResults: false
+
+          - id: tool-bash
+            name: '@deepseek-ai/dsh-tool-bash'
+            disabled: !!js process.platform === 'win32'
+
+          - id: tool-pwsh
+            name: '@deepseek-ai/dsh-tool-pwsh'
+            disabled: !!js process.platform !== 'win32'
+
+          - id: tool-jobs
+            name: '@deepseek-ai/dsh-tool-jobs'
+
+          - id: tool-todo
+            name: '@deepseek-ai/dsh-tool-todo'
+            config:
+              allowParallelInProgress: true
+
+          - id: tool-ask-user
+            name: '@deepseek-ai/dsh-tool-ask-user'
+
+          - id: skill-filesystem
+            name: '@deepseek-ai/dsh-skill-filesystem'
+
+          - id: tool-skill
+            name: '@deepseek-ai/dsh-tool-skill'
+
+          - id: compaction
+            name: cordis:group
+            group: true
+            isolate:
+              compaction: true
+              toolResultPruner: true
+            config:
+              - id: compaction-basic
+                name: '@deepseek-ai/dsh-compaction-basic'
+              - id: command-compact
+                name: '@deepseek-ai/dsh-command-compact'
+              - id: tool-result-pruner
+                name: '@deepseek-ai/dsh-compaction-tool-result-pruner'
+                config:
+                  thresholdChars: 8192
+                  headChars: 4096
+                  tailChars: 1024

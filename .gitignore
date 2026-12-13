@@ -1,0 +1,10 @@
+node_modules/
+lib/
+*.tsbuildinfo
+*.log
+
+# 分发产物
+*.tgz
+
+# 阶段1 生成的开发期补丁（由 scripts/make-dev-patch.mjs 生成）
+dev.patch.yml

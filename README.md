@@ -1,0 +1,428 @@
+﻿# dsh-era-harness
+
+era harness 的 **DeepSeek Harness 插件形态**：给 dsh 增加 **三个 Era 编辑模式**（三个 agent preset），
+并在这些模式内挂载 era 领域工具。
+
+- 宿主：DeepSeek Harness（桌面版 / `npx @deepseek-ai/dsh`），兼容 `0.2.2-rc.5`
+- 适用对象：Emuera / ERABASIC 工程，兼容 eraTW 类项目
+- 状态：**15 个 Era 编辑工具已落地**（含 2026-12-13 的项目级符号索引 `era_symbols`）；类型检查、单元测试（315 例 / 311 通过 / 4 跳过）、构建与打包 dry-run 已通过。真实 Emuera CliDebug 握手、只读命令、隔离副本 `compile/boot/smoke/fuzz`、干净退出与窗口隐藏均已做进程级冒烟。
+
+## 它做了什么
+
+一个 bundle 贡献三件事：
+
+| 部分 | 落点 |
+|---|---|
+| 三个模式（人设 / 工具清单 / 压缩策略） | `cordis.patch.yml` → `preset-era`、`preset-era-persona`、`preset-era-unrestricted` |
+| era 工具 | `src/index.ts`（函数形态插件，`inject: ['tools', 'jobs']`） |
+| 写盘身份与边界 | `src/policy.ts`（`tools/pre-execute` 审批 + `ctx.tools.guard` 单调拒绝） |
+
+**工具只在这三个 Era 模式里出现**——工具行挂在 preset 的 `plugins` 列表里，不是 Host 平面。
+
+## 三个身份模式
+
+身份不是人格，也不是说话风格，而是**可写文件范围**。这是旧 era harness 最显著的身份分区，在 dsh 里
+用三个原生 agent preset 表达（不再伪造每条消息的身份前缀）：
+
+| 模式 | preset id | order | 可写范围 | 真写审批 |
+|---|---|---|---|---|
+| **Era 编辑模式 · 本体侧** | `era` | 5 | 工程根内、口上目录以外的系统脚本 / ERB / CSV / 配置 | 每次真写都问 |
+| **Era 编辑模式 · 口上侧** | `era-persona` | 6 | 口上目录内的口上、`EVENT_MESSAGE`、`KOJO` 相关文件 | 每次真写都问 |
+| **Era 编辑模式 · 权限全开** | `era-unrestricted` | 7 | 工程根内任意文件 | 不逐条问 |
+
+共同规则：
+
+- **跨身份不硬拒，转人工确认**。本体侧写口上文件、口上侧写系统文件，都会弹出带原因的审批；批准后仍先备份、再原子写入。
+- **工程根之外硬拒**。除只读的 `era_identity`（它要能回答「根外」）外，所有 `era_*` 工具都受 `gameRoot` guard，根外路径返回 `ERA_OUT_OF_SCOPE`，与身份档位无关。
+- **身份工具只读**。`era_identity` 只能报告当前身份和分类路径，不能把会话切到权限全开。
+- **未配置 `gameRoot` 时自动推断**。传一个位于 `.../ERB/...` 下的路径，就能从最后一个 `ERB` 段反推工程根。
+
+旧 preset id `era` 保持不变，已有会话仍落在本体侧。新建会话默认「标准模式」，需要在模式下拉里重新选 Era 模式。
+
+## 安装
+
+两种方式，任选其一（**都不需要 pnpm**）：
+
+1. **桌面版界面**：Plugins（插件）→ Add plugin（添加插件）→ 选中本目录。
+2. **CLI**（先把 dsh 自带 Node 24 与 pnpm 垫片放进 PATH）：
+
+   ```sh
+   npx @deepseek-ai/dsh plugin --profile web add "<本目录绝对路径>"
+   npx @deepseek-ai/dsh --profile web --dump-config
+   ```
+
+安装后**开新会话**，在模式下拉里选三个 Era 模式之一。已有会话不会切换模式。
+
+> 装的是本地目录时，dsh 会把它 link 进 profile；改了代码要重新构建（`npm run build`）并重启 dsh。
+> `package.json` 的 `dsh.bundle` 会自动加载 `cordis.patch.yml`，不需要再传 `--patch`（重复传会叠一层）。
+
+## 配置
+
+工具行在 preset 里。要配置 `gameRoot`、口上目录或审批档位，在**用户 profile 的 `cordis.patch.yml`**
+里按 id 覆盖对应 preset。`config` 是整块替换，必须重述该 preset 的完整字段和 `plugins` 列表
+（不能只写一个 `era-tools` 子行）：
+
+```yaml
+- id: preset-era
+  name: '@deepseek-ai/dsh-agent-preset'
+  config:
+    id: era
+    name: Era 编辑模式 · 本体侧
+    description: 面向 eraTW / Emuera 工程：编码安全的 ERB 读取与写盘、日志诊断、身份限定的本体侧编辑。
+    order: 5
+    plugins:
+      # …把 cordis.patch.yml 里该 preset 的 plugins 整段抄过来，只改 era-tools 的 config：
+      - id: era-tools
+        name: dsh-era-harness/tools
+        config:
+          gameRoot: 'D:/path/to/your/eraTW-project'
+          identity: self
+          personaRoots: []
+          requireWriteApproval: true
+          maxBytes: 262144
+          maxLogBytes: 4194304
+      # …其余 persona / agent-instructions / time-context / tool-* / skill-* / compaction 行原样保留
+```
+
+`era-tools` 的完整配置：
+
+| 字段 | 默认 | 说明 |
+|---|---|---|
+| `gameRoot` | `''` | 目标工程根；空串表示未配置：文件工具靠传入的 ERB 路径自动推断且不启用根外硬边界，`era_game_start` 则退到当前会话工作区找引擎 |
+| `identity` | `self` | `self` / `persona` / `unrestricted`，对应三个 preset |
+| `personaRoots` | `[]` | 显式口上目录，绝对路径或相对 `gameRoot`；空数组表示按 `口上` / `KOJO` / `koujou` 段与 `KOJO*` 文件名自动识别 |
+| `requireWriteApproval` | `true` | 每次真写是否转人工确认；权限全开 preset 设为 `false` |
+| `maxBytes` | `262144` | 单次 `era_read_erb` 的字节上限 |
+| `maxLogBytes` | `4194304` | 单次 `era_log_diagnose` 的字节上限（日志通常比源文件大一个量级） |
+| `baselineDir` | `''` | `compile` 基线目录；空串用 `%USERPROFILE%\.dsh-era-harness\baselines`，不写目标工程 |
+
+`era_game_start` 的工程根按「`gameRoot` → 当前会话工作区」解析：把游戏目录直接开成 dsh 工作区即可零配置启动，审批理由会写明工程根及其来源（配置 / 会话工作区）。两处都拿不到时返回 `ERA_ENGINE_NOT_FOUND`，并列出「把工作区设为游戏目录」与「在 preset 配置 `gameRoot`」两条出路。
+
+## 工具
+
+| 工具 | 一句话 |
+|---|---|
+| `era_read_erb` | 编码安全地读 `.erb`，支持行窗口 |
+| `era_log_diagnose` | 把 Emuera 日志变成有界诊断报告，正文不返回 |
+| `era_profile` | 只读扫描工程树，给出工程画像 |
+| `era_symbols` | 项目级符号索引：函数/标签定义、调用点、死引用 |
+| `era_identity` | 报告当前身份，并分类一个路径属于哪一侧 |
+| `era_edit_erb` | 按行号区间改 `.erb`，保持编码/BOM/行尾，写前备份 |
+| `era_list_backups` | 列出某个 `.erb` 的备份，新的在前 |
+| `era_undo_edit` | 从备份字节级恢复，撤销本身也可撤销 |
+| `era_reference` | 离线查 Emuera 指令签名与语义 |
+| `era_search_reference` | 离线检索 404 条指令快照 |
+| `era_knowledge` | 读 8 条精选纪律/机制知识 |
+| `era_search_knowledge` | 检索这 8 条知识 |
+| `era_game_start` | 人工审批后拉起真实 Emuera CliDebug 后台调试会话 |
+| `era_game_control` | 向已授权会话发只读查询、交互/调试命令，或干净退出 |
+| `era_selftest` | 隐藏窗口拉起引擎，自动跑 compile / boot / smoke / fuzz；`smoke/fuzz` 默认隔离副本，`compile` 支持基线 diff |
+
+### `era_read_erb`
+
+读一个 `.erb`，**按 BOM → 严格 UTF-8 校验 → CP932 回退**判定编码，返回文本 + 编码事实。
+
+| 参数 | 类型 | 说明 |
+|---|---|---|
+| `path` | string（必填） | `.erb` 绝对路径 |
+| `maxBytes` | number | 整读的字节上限，默认取配置 |
+| `startLine` | number | 行窗口起点（1 起）；给了就走分页 |
+| `lineCount` | number | 窗口行数，缺省到文件尾 |
+
+大文件请用 `startLine`/`lineCount` 分页：窗口模式先读取完整文件（上限 32 MiB），再按行切，
+保留原始 CRLF，头行显示 `lines 12-31 of 1100`；文件超过 32 MiB 时直接以 `ERA_READ_FAILED` 拒绝，
+**不会用截断前缀切出看似正常但行号错位的窗口**。
+
+返回的 canonical 值：`{ path, encoding, bom, bytes, truncated, lines, text }`。
+失败抛 `EraFileError`（`HarnessError` 子类），code 为 `ERA_FILE_NOT_FOUND` / `ERA_NOT_A_FILE` /
+`ERA_NOT_ERB` / `ERA_READ_FAILED`。
+
+### `era_log_diagnose`
+
+把一份 Emuera 日志变成**有界报告**：编码判定 → 解析 `# 环境信息` / `# 变体` 头部 → 分类每条
+`警告LvN:路径:第M行:消息` → 提取致命块 → 按 kind / severity / identifier / file 汇总。
+
+| 参数 | 类型 | 说明 |
+|---|---|---|
+| `path` | string（必填） | 日志绝对路径（`Analysis.log`、`emuera.log`、`YYYYMMDD-HHMMSS.log` 都行） |
+| `maxDiagnostics` | number | 列出多少条诊断，默认 20，上限 100 |
+| `snippets` | boolean | 是否引用每条诊断下的源码行（≤3 行 ×160 字符），默认 true |
+| `maxBytes` | number | 本次读取上限，默认 `maxLogBytes`（4 MiB） |
+
+**正文永不返回**，只回报 `outputLineCount` 与一句 `N body lines omitted (gameplay output)`——
+运行时日志里的口上与状态文本不能进模型上下文，更不能进 fixture。fatal 明细同样有界：
+最多 20 行、单条 240 字符，避免异常尾部的正文整段进入 canonical payload。
+
+诊断报告会按 kind / severity / identifier / file 汇总，正文不进入模型上下文。
+
+### `era_profile`
+
+只读扫一遍工程树，回答「我在看什么样的 eraTW 工程」：引擎 exe、`emuera.config` 摘要、
+`DIM.ERH` 里的变体三元组、ERB/CSV 规模、顶层目录布局、变量家族与 `.als`/`.csv` 枚举数、
+口上/魔改存在性、编码采样、以及从配置派生出的注意事项（懒加载、ERD、`_Rename` 等）。
+
+| 参数 | 类型 | 说明 |
+|---|---|---|
+| `root` | string | 工程根绝对路径；缺省取 `config.gameRoot`，两者都空则报参数错误 |
+| `maxDirectories` | number | 列出多少顶层目录，默认 10，上限 50 |
+| `maxFamilies` | number | 列出多少变量家族，默认 12，上限 50 |
+| `encodingSampleCount` | number | 编码抽样文件数，默认 30，上限 500 |
+
+缺文件一律降级为空，**只有根目录不存在才报错**（`ERA_ROOT_NOT_FOUND`）。根外的 symlink/junction
+与直接指向根外的 config/DIM/CSV 不会被跟随读取。
+
+### `era_symbols`
+
+项目级符号索引。模型一次只读一个文件，回答不了「这个函数在哪定义」「谁在调它」
+「改名会断掉哪些调用点」——这个工具先扫全树建索引，再从索引回答。
+
+索引 `.erb` 与 `.erh`（`ERB/` 存在就只扫它，否则扫给定根），读法与结构告警同源：
+先折叠 `{}` 续行块、跳过 `[SKIPSTART]`，再按**语句位置**判类型。因此
+
+- `CALL` / `JUMP` / `GOTO` / `CALLF` / `TRYCALL` / `CALLEVENT` / `CALLSHARP` 等按各自语义归类，
+  `JUMP` 找的是 `@函数`、`GOTO` 找的是 `$标签`（两者目标类型不同，这是引擎的区分）；
+- `$标签` 按**所属函数**作用域匹配，两个函数各有一个 `$DONE` 不会被混为一谈；
+- `PRINTL`/`PRINTFORML` 等原文语句、`PRINTDATA`/`STRDATA` 块内的内容一律不当代码，
+  `#PRINTL` 字符画里的 `foo(` 不会被当成调用；
+- `CALLFORM FOO{X}` 这类形成名只计数、不猜名字；
+- `[[名字]]` 在词法分析前就被 `_Rename.csv` 换成数值文本，索引直接忽略它。
+
+| 参数 | 类型 | 说明 |
+|---|---|---|
+| `action` | string（必填） | `stats` / `find` / `refs` / `list` / `unresolved` |
+| `name` | string | `find` / `refs` 的目标名，大小写不敏感（Emuera 默认忽略函数名大小写） |
+| `root` | string | 工程根；缺省 `config.gameRoot`，再缺省会话工作区 |
+| `kind` | string | `list` 过滤：`function` / `expression-function` / `expression-string-function` / `label` / `macro` |
+| `namePrefix` / `pathPrefix` | string | `list` 的名字前缀 / 相对路径前缀过滤 |
+| `limit` | number | 返回行数，默认 50（`list`/`unresolved`）、100（`refs`），上限 500 |
+| `offset` | number | `list` 跳过的行数 |
+| `refresh` | boolean | 忽略缓存，全部重读 |
+
+**缓存**：按 `mtime + size` 逐文件缓存，第二次调用只 `stat` 不读文件。
+切换 `root` 会丢掉上一个工程的缓存，不会串答案。冷启动实测（4,396 文件 / 172 MB）
+约 5.3 s，热调用约 0.5 s。
+
+`unresolved` 只报**语句级**死引用（`CALL`/`JUMP`/`GOTO` 指向不存在的目标）。
+表达式位上的 `ABS(`、`GROUPMATCH(` 是引擎内置函数，没有 ERB 定义，不算死引用——
+否则几千条内置函数会把真正的十几条死调用埋掉。
+
+**不索引的东西**（v1 明确边界）：全局变量与局部变量、`_Replace.csv`、CSV/ERD/ALS 的
+下标名字。改名影响面目前只覆盖函数、标签、宏。
+
+### `era_identity`
+
+只读报告当前身份，并可分类一个路径。**它不能修改身份**——身份由会话 preset 决定，模型无法自行提权。
+
+| 参数 | 类型 | 说明 |
+|---|---|---|
+| `path` | string（可选） | 要分类的绝对路径；不传只报当前身份 |
+
+返回 `{ mode, label, short, scope, gameRootConfigured, rootSource, resolvedRoot, personaRoots, path, pathKind }`。
+`pathKind` 为 `self` / `persona` / `outside`；`rootSource` 为 `config`（已配置）、`inferred`（从路径反推）
+或 `none`。分类只看**相对 `gameRoot` 的路径段**：绝对路径里恰好有「口上」不会把整棵树判反；
+目录段命中 `口上|kojo|koujou` 或文件名命中 `KOJO|EVENT_MESSAGE|CHARA_KOJO` 才算口上侧。
+
+返回值覆盖 `mode`、`label`、`scope`、配置来源与路径分类结果。
+
+### `era_edit_erb`
+
+按**行号区间**改一个 `.erb`，并保持原编码、原 BOM、原行尾写回；写前自动备份，返回行级 diff。
+
+| 参数 | 类型 | 说明 |
+|---|---|---|
+| `path` | string（必填） | `.erb` 绝对路径 |
+| `startLine` | number（必填） | 1 起，与 `era_read_erb` 的行号完全一致 |
+| `lineCount` | number | 替换几行，默认 1；`0` 表示插入 |
+| `text` | string（必填） | 替换文本；空串表示删除这些行 |
+| `dryRun` | boolean | 只校验不落盘（含 CP932 可编码性检查），默认 false |
+
+保障（都有实测）：
+
+- **编码保真**：UTF-8 仍 UTF-8、UTF-8-BOM 仍恰好一个 BOM、CP932 仍 CP932 且不加 BOM；UTF-16 直接拒绝。
+- **不可编码就拒绝**：CP932 文件里写简体字/emoji 会报 `ERA_WRITE_UNMAPPED_CHAR` 并列出字符，不替换成 `?`。
+- **永远能回滚**：原字节复制到 `%LOCALAPPDATA%\dsh-era-harness\backups\<路径哈希>\<时间戳>-<随机>__<文件名>`，每文件留 5 份；备份失败则中止。
+- **无改动不落盘**：编码后字节与盘上一致时返回 `unchanged: true`，不写、不备份。
+- **原子写**：同目录临时文件 + `rename`；读到截断（>32 MiB）直接拒绝，避免写回时截掉文件尾；写入后编码字节超过 32 MiB 也拒绝。
+- **不跟随链接写入**：目标若是指向别处的 symlink/junction，直接 `ERA_WRITE_FAILED`，避免把链接本身替换成普通文件。
+- **结构告警不阻断**：按引擎口径读**逻辑行**（`{}` 续行块合并、`[SKIPSTART]`/`[IF_DEBUG]` 丢弃、`;!;`/`;^;` 后面仍是代码），块关键字只在**语句位**（逻辑行首 token）计数，`{}` 不算括号对、印字族语句里的括号当普通字符。`IF/ENDIF`、`FOR/NEXT`、`WHILE/WEND`、`SELECTCASE/ENDSELECT`、`DO/LOOP`、`REPEAT/REND`、`TRYCATCH/ENDTRYCATCH` 与 `()`/`[]` 的**不平衡度变大**时返回 `warnings`，`{}` 续行块本身写错（未闭合/多余/嵌套/标记行带字）也单独报；写入仍执行（修复一个已损坏的文件时，前后都不平衡是正常的）。
+- **审批可见性**：跨身份或 `requireWriteApproval` 生效时，dsh 在工具体运行前暂停等用户批准；工具成功返回意味着审批已满足（审批 UI 不在工具输出里）。
+
+失败码：`ERA_NOT_ERB` / `ERA_EDIT_RANGE`（行号越界，以 `ToolArgsError` 呈现）/ `ERA_EDIT_TOO_LARGE` /
+`ERA_WRITE_UNSUPPORTED_ENCODING` / `ERA_WRITE_UNMAPPED_CHAR` / `ERA_WRITE_FAILED`。
+
+### `era_list_backups` / `era_undo_edit`
+
+备份列表与字节级撤销。
+
+| 工具 | 参数 | 说明 |
+|---|---|---|
+| `era_list_backups` | `path`（必填）、`limit`（1–10，默认 5） | 新的在前；返回 `{ path, count, backups }`，每行 `时间 | 字节数 | 路径` |
+| `era_undo_edit` | `path`（必填）、`backupPath`（可选） | 缺省恢复最新备份；恢复前先把当前文件备份，所以撤销可再撤销 |
+
+恢复是**读原始字节、临时文件 + rename 写回**，不重新解码/编码，CP932、BOM、CRLF 都逐字节还原。
+只接受该文件自己的备份目录内的普通文件；路径逃逸、symlink 指向目录外、文件名不匹配都返回
+`ERA_BACKUP_INVALID`，目标本身是 symlink 时也不会把链接替换掉。
+
+### `era_reference` / `era_search_reference`
+
+**完全离线**的 Emuera 指令手册：内置 **404 条**的快照（`emuera.sk.doc@41451be6`，
+抓取 2026-10-27），原始名字索引 725 个，经权威名清洗后可解析 **701** 个。
+写 ERB 前不确定参数顺序、位置规则或哪个引擎支持，先查这里。
+
+| 工具 | 参数 | 说明 |
+|---|---|---|
+| `era_reference` | `name`（必填） | 名字大小写不敏感，`#`/`@` 前缀可有可无；返回签名、覆盖名字、语义与示例；未命中给最多 5 个相近名字 |
+| `era_search_reference` | `query`（可选）、`limit`（1–50，默认 8） | 按名字/标题/正文检索，同页最多占 2 个结果位；省略 `query` 返回目录（前 300 个名字） |
+
+条目正文上限 4,000 字符、单条渲染最长 4,165；目录 3,420 字符。数据许可 **CC BY-NC 4.0**，
+与代码 Apache-2.0 分离，详见 `NOTICE-reference.md`。
+
+### `era_knowledge` / `era_search_knowledge`
+
+**8 条精选**纪律/机制知识（编码纪律、更新合并、口上结构、工程结构、主流程、OBJ/QoL、
+版本迁移、语法指令；快照 2026-10-28）。只讲机制与纪律，**不替代**指令手册。
+
+| 工具 | 参数 | 说明 |
+|---|---|---|
+| `era_knowledge` | `id`（必填） | 返回铁律 + 反模式（症状→根因→修法）+ 完整说明；id 打错时返回明确未命中 + 全量目录 + `available` |
+| `era_search_knowledge` | `query`（可选）、`limit`（1–8，默认 8） | 按 id/标题/tags/摘要/正文加权检索；省略 `query` 返回 8 条目录 |
+
+最长条目渲染 4,338 字符，目录 1,748 字符。许可与溯源见 `NOTICE-knowledge.md`。
+
+### `era_game_start` / `era_game_control`
+
+这是旧 era harness 的 **CliDebug 实时调试通道**，不是 dsh 的 headless one-shot：
+
+- `era_game_start` 先解析工程根（`gameRoot`，未配置时用当前会话工作区）并做引擎候选检查；**进程创建前转人工审批**，理由写明工程根及其来源。批准后把真实 Emuera 作为 dsh 后台 job 拉起，等待 `hello`/`ready`，stdout/stderr 进入 job 输出环。可选 `hideWindow: true` 会在握手后隐藏该 PID 的全部可见顶层窗口，快照返回 `window` 状态。
+- `era_game_control` 在**已授权会话**内发送 `status` / `screen` / `state` / `buttons` / `log` / `input` / `click` / `key` / `debug` / `quit`；只读动作回传引擎结果与最近事件，`quit` 走干净退出。
+- 启动本身不是只读操作：引擎可能读取工程文件，并可能写 sav、日志或懒加载缓存。引擎路径仍受工程根 guard 保护，根外 exe 硬拒。
+- 进程级冒烟覆盖：握手返回 `hello`/`ready`，等待 `wait` 事件后可查询 `state`、`screen`、`buttons`、`log`；`quit` 后退出码 0，无孤儿进程。启动仍处在 `Initializing` 时请求 `log` 可能触发引擎侧异常，客户端会以命令失败返回，不挂住会话。
+
+### `era_selftest`
+
+一次有界的「拉起引擎 → 隐藏窗口 → 自动测试 → 退出 → 出报告」。走 dsh 后台 job（kind `era-selftest`），进程创建前仍需人工审批。
+
+| 参数 | 说明 |
+|---|---|
+| `scenario` | `compile`（解析模式 + `Analysis.log` / `debug/console.log`）/ `boot`（握手、就绪、screen/log）/ `smoke`（一次交互）/ `fuzz`（按 seed 随机 N 步） |
+| `steps` / `seed` | fuzz 步数（1–200，默认 12）与种子（默认 1） |
+| `allowProgress` | `smoke` / `fuzz` 必填 `true`：会点击/输入，可能推进剧情并写 sav；默认在隔离副本里写 |
+| `hideWindow` | 默认 `true`；`boot/smoke/fuzz` 等握手后隐藏，`compile` 用 2 次 ×45s 长轮询等窗口；隐藏失败会进检查项 |
+| `isolate` | 默认 `smoke`/`fuzz` 为 `true`，`compile`/`boot` 为 `false`；`true` 时先复制到临时目录再跑。隔离副本默认排除 `debug`，副本内 `console.log` 由本次编译生成并随副本删除；`isolate=true` 仍是最干净的基线对比场地 |
+| `keepCopy` / `copySaves` | 保留隔离副本 / 把 `sav` 一并复制；默认都关闭，保持干净标题 |
+| `exclude` | 可选，最多 20 个相对 `gameRoot` 的路径/目录前缀；只对隔离副本生效，非空时自动 `isolate=true` |
+| `baseline` | `compile` 的基线模式：`auto`（默认）/ `record` / `compare` / `off` |
+| `failOnNew` | `compile` 新增诊断的失败阈值：`severe`（默认，Lv1/Lv2）/ `any` / `none` |
+| `timeoutMs` | 默认 120000，上限 600000 |
+
+报告含逐项 `checks`、诊断摘要（末 50 条 / `diagnosticsTotal`）、最近动作、输出尾部、退出码、窗口状态，以及 `isolation` / `baseline` / `diagnosticsSource` / `diagnosticsPath`。
+
+- **完整诊断源**：`Analysis.log` 存在 9999 条上限；引擎的 `debug/console.log` 不受此限。`compile` 在文件存在且诊断更多时优先使用 console 转储，基线按完整记录保存，不再误标 `truncated`。
+- **非隔离第二次编译**也会读取本次覆写后的 `debug/console.log`；隔离副本仍是最干净的基线对比场地。
+- **`exclude` 不解决 9999**：排除目录只能缩短复制范围或去掉特定噪声；核心 ERB 自身警告量超过上限时，仍需以 console 完整转储为准。
+- `smoke` 与 `fuzz` 默认隔离；隐藏窗口后 `state/screen/input` 仍可用，退出码 0，无残留进程。
+
+- **B 不是真无头**：`--CliDebug` + `ShowWindow(SW_HIDE)` 仍是带窗进程，依赖交互式桌面；真无头 `--ewp` 的输入面尚未摸清。
+- **窗口隐藏的两个坑**：冷启动副本在进程刚创建时可能还没有窗口；`Get-Process` 在部分 Windows/MSYS 环境会挂起。现已改用 `GetProcessById` + 长轮询，runner 宽限 30s。
+- 手动真机脚本：`node scripts/selftest-smoke.mjs --scenario smoke --exe <exe> --game-root <dir> --allow-progress`；`smoke/fuzz` 默认隔离，`compile --isolate --baseline record` 可建完整基线（`debug/console.log`），`--baseline compare` 做完整比较。
+
+## 开发
+
+> 下列 `scripts/` 与 `dev.patch.yml` 是源码仓库开发辅助物，不进入发布包；从已安装包使用工具时不需要它们。
+
+```sh
+npm install
+npm run typecheck    # tsc -p tsconfig.test.json（含测试）
+npm test             # node --test，无需 tsx
+npm run build        # 产出 lib/
+npm pack --dry-run   # 检查 bundle 会带哪些文件
+
+# 语料闸（可选）：拿真实工程验证结构告警与符号索引不误报
+ERATW_GAMEDIR=/path/to/eraTW npm test
+```
+
+> 语料闸没有设置 `ERATW_GAMEDIR` 时是**跳过**，不是通过——本仓不存游戏文本，语料只能在作者本机。
+> 两个闸门各管一件事：结构闸断言「块不平衡 0、`{}` 错误 0、括号噪声 ≤2%」，
+> 符号闸断言「非事件函数无重名、死引用占比 <0.5%、形成名与 `$标签` 都被识别」。
+
+开发期也可以不构建：`--patch` 的插件行可以直接指向 `.ts` 源文件（Node 类型剥离），
+前提是只用可擦除语法——`tsconfig.json` 已开 `erasableSyntaxOnly` 兜住这条。
+
+### 免安装冒烟（`--patch`）
+
+```sh
+node scripts/make-dev-patch.mjs      # 生成 dev.patch.yml（已 gitignore）
+npx @deepseek-ai/dsh web --patch "<本目录绝对路径>/dev.patch.yml"
+```
+
+⚠️ 生成的 `dev.patch.yml` 把工具行写成了 `file:///…` URL，**不要手改成 Windows 路径**：
+preset 里嵌套的行不会被 dsh 转成 file URL，裸路径会让整条模式**静默消失**（无报错、日志也看不见）。
+
+### 无头快速验证（真实工程）
+
+dsh 自带 one-shot 入口：`dsh --profile headless "<task>"`。它不打开端口、不启动 Web UI，任务完成后退出；
+进程 cwd 就是本次会话的 workspace。源码仓库提供一个只读冒烟脚本：
+
+```powershell
+pwsh -NoProfile -File .\scripts\headless-smoke.ps1 `
+  -GameRoot 'D:\path\to\your\eraTW-project' `
+  -NodeExe 'D:\path\to\dsh-runtime\node.exe' `
+  -DshBin 'D:\path\to\dsh\lib\bin.js'
+```
+
+脚本参数：
+
+- `GameRoot`：本机 eraTW 工程绝对目录（只读冒烟）
+- `ErbFile`：缺省取 `ERB\初期設定.ERB`
+- `NodeExe` / `DshBin`：本机 dsh 运行时的 Node 24 与 `lib/bin.js` 启动器路径
+- `PermissionMode`：`read-only`；同时 `--approval-policy never`
+- 任务：`era_identity` + `era_profile` + `era_read_erb` 各一次
+
+脚本会生成一个临时 `--patch`，把**已构建的** `lib/index.js` 挂进 headless profile，写入
+`gameRoot`，然后在真实工程目录里启动 dsh。headless 的 workspace 是进程 cwd，不是 Web 工作区列表；
+脚本不会把目录写入 Web 的 workspace 存储。headless profile 默认不加载本 bundle，也不会读取 Web
+保存的登录态；脚本只在临时 patch 里恢复凭据行，不修改 profile 文件。若尚未构建，先执行
+`npm run build`。直接跑裸 `dsh --profile headless` 且环境里没有 `DEEPSEEK_API_KEY` 时，会得到
+`MISSING_CREDENTIAL`；这是 headless 的既存设计，不是插件错误。
+
+### 环境前提
+
+- dsh `0.2.2-rc.5` 要求 **Node ≥ 24.9.0**；系统 Node 22 会报 `EBADENGINE`。
+- `dsh plugin add` 需要 PATH 里有 pnpm（可用 dsh 自带那份垫片）。
+
+## 分发（M4）
+
+本包是标准 dsh bundle，`package.json` 的 `dsh.bundle.patch` 指向 `cordis.patch.yml`，`files` 只带
+运行所需内容（`lib/`、patch、locale、README 与两份 NOTICE）。打包复验：
+
+```sh
+npm pack --dry-run --json
+npm pack
+```
+
+分发边界：**先本地/私有分发**，不上插件市场（目标游戏是 R18，公开上架有内容政策风险，需用户单独决定）。
+`package.json` 当前保留 `private: true`；公开发包前需改为 `false`，补齐仓库地址并重新跑打包复验。版本号仍为 `0.1.0`，本轮没有 bump；变更记录见 `CHANGELOG.md`。首次本地提交已于 2026-12-13 完成；**未配置远端、未推送、未打 tag**。
+
+## 相关项目
+
+- [era-harness](https://github.com/1438998005/era-harness)：同一 eraTW / Emuera 领域的 VS Code 扩展，是本 dsh 插件的同门项目；两者独立分发、无共享运行时代码。
+
+## 版权与第三方声明
+
+- 插件代码采用 **Apache-2.0**，完整文本见 [`LICENSE`](./LICENSE)。
+- 内置 Emuera 指令手册快照来自上游 CC BY-NC 4.0 文档，署名、来源与非商业边界见 [`NOTICE-reference.md`](./NOTICE-reference.md)。
+- 内嵌知识条目的许可边界见 [`NOTICE-knowledge.md`](./NOTICE-knowledge.md)；其中随上游 CC BY-NC 4.0 的内容不得按 Apache-2.0 再分发或商用。
+- 本包不携带游戏脚本正文、台词、图片或存档；成人向内容只能来自用户本机工程。
+
+## 已知限制
+
+- 真实 Emuera 已做进程级 CliDebug 冒烟与隔离副本自测（`compile/boot/smoke/fuzz`）；尚未在 dsh Web/headless 完整会话里验证 `era_selftest` 后台 job 的 UI 实时推送与审批弹窗。
+- `era_selftest` 是 **B 路线**：`--CliDebug` + 隐藏窗口，窗口对象仍在、依赖交互式桌面，不是真无头；`--ewp` 的 `input/click/key` 消息形状尚未摸清。
+- `smoke` / `fuzz` 会推进剧情并可能写 sav，必须显式 `allowProgress: true`；默认已在隔离副本里跑，真实游戏目录只建议跑 `compile` / `boot`。
+- 参考数据是**精选快照**（404 条，不是上游全量），且不提供旧 MCP 的 online 兜底：dsh 工具全程离线。
+- 公开仓库/市场分发前，需再复核参考快照中的引擎实现类名与代码片段是否都落在上游文档授权范围内；必要时只保留 ERB 侧可见语义。
+- `presentCall` / `presentResult` 没有实现：内置 Web Client 本来也不消费它们，工具走通用行。
+- 写盘身份与边界只作用于 `era_*` 工具，不拦原生 `edit` / `write`；权限全开 preset 也不放宽根外硬边界。
+- `era_edit_erb` 不做跨进程并发锁：同一文件被两个会话同时改时最后写入者胜（备份与临时文件名已避免碰撞）。
+- dsh 的审批 UI **不会出现在工具结果里**：模型看到的只是 `approval: satisfied…`；不要因为工具成功就断言「没有弹审批」。
+- CP932 编码器按 Node 的 `shift_jis` 解码器反解建表；极少数重复映射字符取标准区首个码位，`decode→encode` 已用真实文件验证稳定。
