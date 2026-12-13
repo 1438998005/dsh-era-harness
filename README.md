@@ -41,10 +41,23 @@ era harness 的 **DeepSeek Harness 插件形态**：给 dsh 增加 **三个 Era 
 
 ## 安装
 
-两种方式，任选其一（**都不需要 pnpm**）：
+**从 npm 安装（推荐）**
 
-1. **桌面版界面**：Plugins（插件）→ Add plugin（添加插件）→ 选中本目录。
-2. **CLI**（先把 dsh 自带 Node 24 与 pnpm 垫片放进 PATH）：
+桌面版：Plugins（插件）→ Add plugin（添加插件）→ 输入 `dsh-era-harness`。
+CLI（先把 dsh 自带 Node 24 与 pnpm 垫片放进 PATH）：
+
+```sh
+npx @deepseek-ai/dsh plugin --profile web add dsh-era-harness
+npx @deepseek-ai/dsh --profile web --dump-config
+```
+
+**从本地目录安装（开发）**
+
+> 从 GitHub clone 的目录**没有 `lib/`**（构建产物不入库）。先在本目录执行
+> `npm install && npm run build`，再按下面任一方式安装；只 link 源码会因缺少入口而加载失败。
+
+1. 桌面版：Plugins（插件）→ Add plugin（添加插件）→ 选中本目录。
+2. CLI：
 
    ```sh
    npx @deepseek-ai/dsh plugin --profile web add "<本目录绝对路径>"
@@ -389,19 +402,29 @@ pwsh -NoProfile -File .\scripts\headless-smoke.ps1 `
 
 - dsh `0.2.2-rc.5` 要求 **Node ≥ 24.9.0**；系统 Node 22 会报 `EBADENGINE`。
 - `dsh plugin add` 需要 PATH 里有 pnpm（可用 dsh 自带那份垫片）。
+- 平台：Windows 10/11 为完整支持；`era_selftest` 的隐藏窗口依赖 Windows，非 Windows 返回 `unsupported`。`era_game_start` / `era_game_control` 需要本机 `Emuera.exe`；只读、编辑、符号与日志工具不依赖平台。
 
 ## 分发（M4）
 
 本包是标准 dsh bundle，`package.json` 的 `dsh.bundle.patch` 指向 `cordis.patch.yml`，`files` 只带
-运行所需内容（`lib/`、patch、locale、README 与两份 NOTICE）。打包复验：
+运行所需内容（`lib/`、patch、locale、README、CHANGELOG、`LICENSE` 与三份 NOTICE）。发布渠道：
+
+| 渠道 | 地址 / 标识 | 说明 |
+|---|---|---|
+| GitHub 公开仓库 | <https://github.com/1438998005/dsh-era-harness> | 源码、issue、版本记录 |
+| npm 公共包 | `dsh-era-harness` | 当前 `0.1.0`；`dsh plugin add dsh-era-harness` 直接安装 |
+| dsh 插件市场 | 无内置 | dsh `0.2.2-rc.5` 没有官方插件索引；实验性 Discover 只读取用户自建索引 |
+
+打包复验：
 
 ```sh
 npm pack --dry-run --json
 npm pack
 ```
 
-分发边界：**先本地/私有分发**，不上插件市场（目标游戏是 R18，公开上架有内容政策风险，需用户单独决定）。
-`package.json` 当前保留 `private: true`；公开发包前需改为 `false`，补齐仓库地址并重新跑打包复验。版本号仍为 `0.1.0`，本轮没有 bump；变更记录见 `CHANGELOG.md`。首次本地提交已于 2026-12-13 完成；**未配置远端、未推送、未打 tag**。
+从 npm 安装时，dsh 会按 `engines.dsh`（`>=0.2.0 <0.3.0`）检查兼容性，并以精确版本写入 profile；
+插件页可列出 registry 包的新版本。Git 安装必须固定到完整 40 位 commit，且需要先构建，不作为推荐路径。
+版本号仍为 `0.1.0`；变更记录见 `CHANGELOG.md`。
 
 ## 相关项目
 
@@ -420,7 +443,7 @@ npm pack
 - `era_selftest` 是 **B 路线**：`--CliDebug` + 隐藏窗口，窗口对象仍在、依赖交互式桌面，不是真无头；`--ewp` 的 `input/click/key` 消息形状尚未摸清。
 - `smoke` / `fuzz` 会推进剧情并可能写 sav，必须显式 `allowProgress: true`；默认已在隔离副本里跑，真实游戏目录只建议跑 `compile` / `boot`。
 - 参考数据是**精选快照**（404 条，不是上游全量），且不提供旧 MCP 的 online 兜底：dsh 工具全程离线。
-- 公开仓库/市场分发前，需再复核参考快照中的引擎实现类名与代码片段是否都落在上游文档授权范围内；必要时只保留 ERB 侧可见语义。
+- 公开快照已在 2026-12-13 发布前移除 10 段 Emuera 引擎 C# 实现片段及 1 段源码注释，只保留 ERB 侧可见语义；详见 [`NOTICE-reference.md`](./NOTICE-reference.md)。
 - `presentCall` / `presentResult` 没有实现：内置 Web Client 本来也不消费它们，工具走通用行。
 - 写盘身份与边界只作用于 `era_*` 工具，不拦原生 `edit` / `write`；权限全开 preset 也不放宽根外硬边界。
 - `era_edit_erb` 不做跨进程并发锁：同一文件被两个会话同时改时最后写入者胜（备份与临时文件名已避免碰撞）。

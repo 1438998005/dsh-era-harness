@@ -1,9 +1,30 @@
 {
   "name": "dsh-era-harness",
   "version": "0.1.0",
-  "private": true,
   "description": "Era harness for DeepSeek Harness: an Era editing agent preset plus encoding-safe ERB tools.",
   "license": "Apache-2.0",
+  "author": "Mishu",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/1438998005/dsh-era-harness.git"
+  },
+  "homepage": "https://github.com/1438998005/dsh-era-harness#readme",
+  "bugs": {
+    "url": "https://github.com/1438998005/dsh-era-harness/issues"
+  },
+  "keywords": [
+    "dsh-plugin",
+    "deepseek-harness",
+    "emuera",
+    "erabasic",
+    "era",
+    "erb",
+    "eratw"
+  ],
+  "publishConfig": {
+    "registry": "https://registry.npmjs.org/",
+    "access": "public"
+  },
   "type": "module",
   "main": "lib/index.js",
   "types": "lib/index.d.ts",
@@ -16,6 +37,7 @@
       "types": "./lib/index.d.ts",
       "default": "./lib/index.js"
     },
+    "./cordis.patch.yml": "./cordis.patch.yml",
     "./package.json": "./package.json",
     "./locale/*.json": "./locale/*.json"
   },
