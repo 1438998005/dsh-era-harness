@@ -1,0 +1,79 @@
+name: release
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+
+      - name: Install
+        run: npm ci
+
+      - name: Typecheck
+        run: npm run typecheck
+
+      - name: Build
+        run: npm run build
+
+      - name: Pack and verify tarball
+        run: |
+          set -euo pipefail
+          npm pack
+          TARBALL="dsh-era-harness-${GITHUB_REF_NAME#v}.tgz"
+          test -f "$TARBALL"
+          tar -tzf "$TARBALL" > /tmp/tarball-list.txt
+          grep -qx "package/lib/index.js" /tmp/tarball-list.txt
+          grep -qx "package/cordis.patch.yml" /tmp/tarball-list.txt
+          grep -qx "package/locale/zh.json" /tmp/tarball-list.txt
+          echo "TARBALL=$TARBALL" >> "$GITHUB_ENV"
+
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          TAG="$GITHUB_REF_NAME"
+          TITLE="dsh-era-harness $TAG"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release edit "$TAG" --title "$TITLE" --notes-file RELEASE_NOTES.md --draft=false
+            gh release upload "$TAG" "$TARBALL" --clobber
+          else
+            gh release create "$TAG" "$TARBALL" \
+              --title "$TITLE" \
+              --notes-file RELEASE_NOTES.md \
+              --verify-tag
+          fi
+
+      - name: Verify published asset
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          TAG="$GITHUB_REF_NAME"
+          URL="https://github.com/${GITHUB_REPOSITORY}/releases/download/${TAG}/${TARBALL}"
+          echo "asset: $URL"
+          curl -fsSL "$URL" -o /tmp/release.tgz
+          tar -tzf /tmp/release.tgz > /tmp/release-list.txt
+          grep -qx "package/lib/index.js" /tmp/release-list.txt
+          gh release view "$TAG" --json assets --jq '.assets[].name'
