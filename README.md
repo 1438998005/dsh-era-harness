@@ -3,7 +3,7 @@
 era harness 的 **DeepSeek Harness 插件形态**：给 dsh 增加 **三个 Era 编辑模式**（三个 agent preset），
 并在这些模式内挂载 era 领域工具。
 
-- 宿主：DeepSeek Harness（桌面版 / `npx @deepseek-ai/dsh`），兼容 `0.2.2-rc.5`
+- 宿主：DeepSeek Harness（桌面版 / `npx @deepseek-ai/dsh`），实测兼容 `0.3.0-rc.1`（2026-12-14）
 - 适用对象：Emuera / ERABASIC 工程，兼容 eraTW 类项目
 - 状态：**15 个 Era 编辑工具已落地**（含 2026-12-13 的项目级符号索引 `era_symbols`）；类型检查、单元测试（315 例 / 311 通过 / 4 跳过）、构建与打包 dry-run 已通过。真实 Emuera CliDebug 握手、只读命令、隔离副本 `compile/boot/smoke/fuzz`、干净退出与窗口隐藏均已做进程级冒烟。
 
@@ -411,7 +411,7 @@ pwsh -NoProfile -File .\scripts\headless-smoke.ps1 `
 
 ### 环境前提
 
-- dsh `0.2.2-rc.5` 要求 **Node ≥ 24.9.0**；系统 Node 22 会报 `EBADENGINE`。
+- dsh `0.3.0-rc.1` 的 CLI 要求 **Node `^24.22.3 || >=26.13.1`**；低于要求会报 `EBADENGINE`（实测 24.21 仍可运行，但建议对齐）。系统 Node 22 不适合跑 CLI。
 - `dsh plugin add` 需要 PATH 里有 pnpm（可用 dsh 自带那份垫片）。
 - 平台：Windows 10/11 为完整支持；`era_selftest` 的隐藏窗口依赖 Windows，非 Windows 返回 `unsupported`。`era_game_start` / `era_game_control` 需要本机 `Emuera.exe`；只读、编辑、符号与日志工具不依赖平台。
 
@@ -425,7 +425,7 @@ pwsh -NoProfile -File .\scripts\headless-smoke.ps1 `
 | GitHub 公开仓库 | <https://github.com/1438998005/dsh-era-harness> | 源码、issue、版本记录 |
 | GitHub Release | <https://github.com/1438998005/dsh-era-harness/releases/latest> | 当前公开安装渠道；下载 `dsh-era-harness-0.1.0.tgz` |
 | npm 公共包 | `dsh-era-harness` | 暂未发布（npm 发布受 2FA 限制）；不要用 registry 安装 |
-| dsh 插件市场 | 无内置 | dsh `0.2.2-rc.5` 没有官方插件索引；实验性 Discover 只读取用户自建索引 |
+| dsh 插件市场 | 无内置 | dsh `0.3.0-rc.1`（实测 2026-12-14）仍没有官方插件索引；实验性 Discover 只读取用户自建索引 |
 
 打包复验：
 
@@ -434,7 +434,7 @@ npm pack --dry-run --json
 npm pack
 ```
 
-从 GitHub Release 安装时，dsh 会按 `engines.dsh`（`>=0.2.0 <0.3.0`）检查兼容性，并以精确版本写入
+从 GitHub Release 安装时，dsh 会按 `engines.dsh`（`>=0.2.0 <0.4.0`）检查兼容性，并以精确版本写入
 profile。Git 源码安装必须固定到完整 40 位 commit，且需要作者提供 `prepare`、用户开启
 `allowBuilds`；当前不作为推荐路径。版本号仍为 `0.1.0`；变更记录见 `CHANGELOG.md`。
 
@@ -447,7 +447,7 @@ profile。Git 源码安装必须固定到完整 40 位 commit，且需要作者�
 - 插件代码采用 **Apache-2.0**，完整文本见 [`LICENSE`](./LICENSE)。
 - 内置 Emuera 指令手册快照来自上游 CC BY-NC 4.0 文档，署名、来源与非商业边界见 [`NOTICE-reference.md`](./NOTICE-reference.md)。
 - 内嵌知识条目的许可边界见 [`NOTICE-knowledge.md`](./NOTICE-knowledge.md)；其中随上游 CC BY-NC 4.0 的内容不得按 Apache-2.0 再分发或商用。
-- 本包不携带游戏脚本正文、台词、图片或存档；成人向内容只能来自用户本机工程。
+- 本包不携带游戏脚本正文、台词、图片或存档；这些内容只存在于用户本机工程。
 
 ## 已知限制
 
