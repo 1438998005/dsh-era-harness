@@ -44,17 +44,17 @@ era harness 的 **DeepSeek Harness 插件形态**：给 dsh 增加 **三个 Era 
 **从 GitHub Release 安装（当前推荐，也是唯一公开渠道）**
 
 1. 打开 <https://github.com/1438998005/dsh-era-harness/releases/latest>，下载
-   `dsh-era-harness-0.1.0.tgz`。
+   `dsh-era-harness-0.1.1.tgz`。
 2. 桌面版：Plugins（插件）→ Add plugin（添加插件）→ 选中下载的 `.tgz`。
 3. CLI（先把 dsh 自带 Node 24 与 pnpm 垫片放进 PATH）：
 
    ```sh
-   npx @deepseek-ai/dsh plugin --profile web add "https://github.com/1438998005/dsh-era-harness/releases/latest/download/dsh-era-harness-0.1.0.tgz"
+   npx @deepseek-ai/dsh plugin --profile web add "https://github.com/1438998005/dsh-era-harness/releases/latest/download/dsh-era-harness-0.1.1.tgz"
    npx @deepseek-ai/dsh --profile web --dump-config
    ```
 
 > 不要下载 Release 页自动生成的 “Source code” 压缩包——它没有 `lib/`，安装后会加载失败。
-> 必须用 `dsh-era-harness-0.1.0.tgz` 资产；tarball 已带预构建 `lib/`，不需要
+> 必须用 `dsh-era-harness-0.1.1.tgz` 资产；tarball 已带预构建 `lib/`，不需要
 > `npm install`、`prepare` 或 `allowBuilds`。
 
 **从 npm 安装（暂未发布）**
@@ -423,7 +423,7 @@ pwsh -NoProfile -File .\scripts\headless-smoke.ps1 `
 | 渠道 | 地址 / 标识 | 说明 |
 |---|---|---|
 | GitHub 公开仓库 | <https://github.com/1438998005/dsh-era-harness> | 源码、issue、版本记录 |
-| GitHub Release | <https://github.com/1438998005/dsh-era-harness/releases/latest> | 当前公开安装渠道；下载 `dsh-era-harness-0.1.0.tgz` |
+| GitHub Release | <https://github.com/1438998005/dsh-era-harness/releases/latest> | 当前公开安装渠道；下载 `dsh-era-harness-0.1.1.tgz` |
 | npm 公共包 | `dsh-era-harness` | 暂未发布（npm 发布受 2FA 限制）；不要用 registry 安装 |
 | dsh 插件市场 | 无内置 | dsh `0.3.0-rc.2`（实测 2026-12-14）仍没有官方插件索引；实验性 Discover 只读取用户自建索引 |
 
@@ -436,7 +436,7 @@ npm pack
 
 从 GitHub Release 安装时，dsh 会按 `engines.dsh`（`>=0.2.0 <0.4.0`）检查兼容性，并以精确版本写入
 profile。Git 源码安装必须固定到完整 40 位 commit，且需要作者提供 `prepare`、用户开启
-`allowBuilds`；当前不作为推荐路径。版本号仍为 `0.1.0`；变更记录见 `CHANGELOG.md`。
+`allowBuilds`；当前不作为推荐路径。版本号 `0.1.1`；变更记录见 `CHANGELOG.md`。
 
 ## 相关项目
 
