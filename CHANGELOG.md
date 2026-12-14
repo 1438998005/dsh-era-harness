@@ -10,16 +10,17 @@ the npm package is not published yet. The repository was initialized on 2026-12-
 
 ### Changed
 
-- **Host baseline moved to dsh `0.3.0-rc.1`** (tested 2026-12-14): `peerDependencies` are now
-  `@deepseek-ai/cordis ~4.2.0`, `@deepseek-ai/dsh-tools 0.3.0-rc.1`,
+- **Host baseline moved to dsh `0.3.0-rc.2`** (tested 2026-12-14): `peerDependencies` are now
+  `@deepseek-ai/cordis ~4.2.0`, `@deepseek-ai/dsh-tools 0.3.0-rc.2`,
   `@deepseek-ai/schemastery ~3.20.0`, and all `@deepseek-ai/dsh-*` dev dependencies follow
-  `0.3.0-rc.1`. `engines.dsh` widened from `>=0.2.0 <0.3.0` to `>=0.2.0 <0.4.0` so the 0.3 stable
+  `0.3.0-rc.2`. `engines.dsh` widened from `>=0.2.0 <0.3.0` to `>=0.2.0 <0.4.0` so the 0.3 stable
   release is not rejected.
 - **Neutral prompt wording**: the fourth iron rule in all three presets no longer names a content
   category; it only asks for `[dialogue omitted]` when quoting game text. `README.md` drops the same
   wording from its licensing notice. No behaviour or tool changes.
 - Verified on the upgraded baseline: `typecheck` clean, **315 tests / 311 pass / 4 skip**, build
-  clean; the bundle still composes in a fresh `0.3.0-rc.1` profile and the Web UI boots.
+  clean; the bundle still composes in a fresh `0.3.0-rc.2` profile and the Web UI boots. The `lib/`
+  output is byte-identical to the `0.3.0-rc.1` build, and the same checks passed on `0.3.0-rc.1`.
 
 ### Added
 

@@ -1,9 +1,9 @@
-﻿# dsh-era-harness
+# dsh-era-harness
 
 era harness 的 **DeepSeek Harness 插件形态**：给 dsh 增加 **三个 Era 编辑模式**（三个 agent preset），
 并在这些模式内挂载 era 领域工具。
 
-- 宿主：DeepSeek Harness（桌面版 / `npx @deepseek-ai/dsh`），实测兼容 `0.3.0-rc.1`（2026-12-14）
+- 宿主：DeepSeek Harness（桌面版 / `npx @deepseek-ai/dsh`），实测兼容 `0.3.0-rc.2`（2026-12-14）
 - 适用对象：Emuera / ERABASIC 工程，兼容 eraTW 类项目
 - 状态：**15 个 Era 编辑工具已落地**（含 2026-12-13 的项目级符号索引 `era_symbols`）；类型检查、单元测试（315 例 / 311 通过 / 4 跳过）、构建与打包 dry-run 已通过。真实 Emuera CliDebug 握手、只读命令、隔离副本 `compile/boot/smoke/fuzz`、干净退出与窗口隐藏均已做进程级冒烟。
 
@@ -411,7 +411,7 @@ pwsh -NoProfile -File .\scripts\headless-smoke.ps1 `
 
 ### 环境前提
 
-- dsh `0.3.0-rc.1` 的 CLI 要求 **Node `^24.22.3 || >=26.13.1`**；低于要求会报 `EBADENGINE`（实测 24.21 仍可运行，但建议对齐）。系统 Node 22 不适合跑 CLI。
+- dsh `0.3.0-rc.2` 的 CLI 要求 **Node `^24.22.3 || >=26.13.1`**；低于要求会报 `EBADENGINE`（实测 24.21 仍可运行，但建议对齐）。系统 Node 22 不适合跑 CLI。
 - `dsh plugin add` 需要 PATH 里有 pnpm（可用 dsh 自带那份垫片）。
 - 平台：Windows 10/11 为完整支持；`era_selftest` 的隐藏窗口依赖 Windows，非 Windows 返回 `unsupported`。`era_game_start` / `era_game_control` 需要本机 `Emuera.exe`；只读、编辑、符号与日志工具不依赖平台。
 
@@ -425,7 +425,7 @@ pwsh -NoProfile -File .\scripts\headless-smoke.ps1 `
 | GitHub 公开仓库 | <https://github.com/1438998005/dsh-era-harness> | 源码、issue、版本记录 |
 | GitHub Release | <https://github.com/1438998005/dsh-era-harness/releases/latest> | 当前公开安装渠道；下载 `dsh-era-harness-0.1.0.tgz` |
 | npm 公共包 | `dsh-era-harness` | 暂未发布（npm 发布受 2FA 限制）；不要用 registry 安装 |
-| dsh 插件市场 | 无内置 | dsh `0.3.0-rc.1`（实测 2026-12-14）仍没有官方插件索引；实验性 Discover 只读取用户自建索引 |
+| dsh 插件市场 | 无内置 | dsh `0.3.0-rc.2`（实测 2026-12-14）仍没有官方插件索引；实验性 Discover 只读取用户自建索引 |
 
 打包复验：
 
