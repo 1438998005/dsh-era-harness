@@ -1,16 +1,27 @@
-# dsh-era-harness 0.1.0
+# dsh-era-harness 0.1.1
 
-首个公开测试版。把 eraTW / Emuera 工程的只读检查、受控写盘、日志诊断、符号索引和
-CliDebug 调试接进 DeepSeek Harness（dsh）。
+补丁版，接在 `0.1.0` 之后。运行时行为没有变化，改动集中在宿主版本基线和 preset 文案。
+
+## 本次变更
+
+- 宿主兼容范围放宽到 `>=0.2.0 <0.4.0`：`0.3.0` 的 rc 与正式版都落在范围内，dsh 升到 0.3
+  正式版后不必再发补丁。
+- 依赖基线跟随当前 rc：`@deepseek-ai/dsh-tools` 等 peer 与开发依赖统一到 `0.3.0-rc.2`。
+- 三个身份 preset 的 persona 文案统一：引用工程原文时一律用 `[dialogue omitted]` 占位，
+  不粘贴正文。
+- 文档同步：安装命令、版本号、变更记录。
+
+已在 dsh `0.3.0-rc.2` 上实测：`typecheck` 与 315 例测试通过，tarball 装进干净 profile 后
+三个预设与 `era-harness/tools` 正常合成。
 
 ## 安装
 
-1. 下载本 Release 的 `dsh-era-harness-0.1.0.tgz`。
+1. 下载本 Release 的 `dsh-era-harness-0.1.1.tgz`。
 2. 桌面版：Plugins（插件）→ Add plugin（添加插件）→ 选中该 `.tgz`。
 3. CLI：
 
    ```sh
-   npx @deepseek-ai/dsh plugin --profile web add "https://github.com/1438998005/dsh-era-harness/releases/latest/download/dsh-era-harness-0.1.0.tgz"
+   npx @deepseek-ai/dsh plugin --profile web add "https://github.com/1438998005/dsh-era-harness/releases/latest/download/dsh-era-harness-0.1.1.tgz"
    npx @deepseek-ai/dsh --profile web --dump-config
    ```
 
@@ -34,11 +45,11 @@ CliDebug 调试接进 DeepSeek Harness（dsh）。
 
 ## 前提与限制
 
-- dsh `>=0.2.0 <0.3.0`。
+- dsh `>=0.2.0 <0.4.0`；已在 `0.3.0-rc.2` 上验证。
 - Windows 10/11 为完整支持；`era_selftest` 的隐藏窗口和 `era_game_start` 需要本机
   `Emuera.exe`。只读、编辑、符号与日志工具不依赖平台。
 - 需要自备 eraTW / Emuera 工程；插件不附带游戏本体或引擎。
-- 这是 `0.1.0` 测试版，接口和 preset 配置仍可能调整。问题请提到
+- 接口和 preset 配置仍可能调整。问题请提到
   <https://github.com/1438998005/dsh-era-harness/issues>。
 
 ## 校验
