@@ -2,11 +2,11 @@
 
 All notable changes to `dsh-era-harness` are recorded here.
 
-The project is at `0.1.1`; this round is a patch release over `0.1.0`. The public
-GitHub Release (`v0.1.1`) is distributed as the prebuilt `dsh-era-harness-0.1.1.tgz`;
+The project is at `0.1.2`; this round is a patch release over `0.1.1`. The public
+GitHub Release (`v0.1.2`) is distributed as the prebuilt `dsh-era-harness-0.1.2.tgz`;
 the npm package is not published yet. The repository was initialized on 2026-12-13.
 
-## Unreleased
+## 0.1.2 - 2026-12-21
 
 ### Changed
 
