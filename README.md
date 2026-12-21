@@ -299,7 +299,7 @@ GitHub Release tarball；等 npm 可用后再改回 registry 安装。
 | `era_search_reference` | `query`（可选）、`limit`（1–50，默认 8） | 按名字/标题/正文检索，同页最多占 2 个结果位；省略 `query` 返回目录（前 300 个名字） |
 
 条目正文上限 4,000 字符、单条渲染最长 4,165；目录 3,420 字符。数据许可 **CC BY-NC 4.0**，
-与代码 Apache-2.0 分离，详见 `NOTICE-reference.md`。
+与代码 MIT-NC 分离，详见 `NOTICE-reference.md`。
 
 ### `era_knowledge` / `era_search_knowledge`
 
@@ -444,9 +444,9 @@ profile。Git 源码安装必须固定到完整 40 位 commit，且需要作者�
 
 ## 版权与第三方声明
 
-- 插件代码采用 **Apache-2.0**，完整文本见 [`LICENSE`](./LICENSE)。
+- 插件代码采用 **MIT-NC**（MIT 许可附加非商业限制，非 OSI 开源许可），完整文本见 [`LICENSE`](./LICENSE)。
 - 内置 Emuera 指令手册快照来自上游 CC BY-NC 4.0 文档，署名、来源与非商业边界见 [`NOTICE-reference.md`](./NOTICE-reference.md)。
-- 内嵌知识条目的许可边界见 [`NOTICE-knowledge.md`](./NOTICE-knowledge.md)；其中随上游 CC BY-NC 4.0 的内容不得按 Apache-2.0 再分发或商用。
+- 内嵌知识条目的许可边界见 [`NOTICE-knowledge.md`](./NOTICE-knowledge.md)；其中随上游 CC BY-NC 4.0 的内容按原许可分发，不得按代码许可再分发或商用。
 - 本包不携带游戏脚本正文、台词、图片或存档；这些内容只存在于用户本机工程。
 
 ## 已知限制

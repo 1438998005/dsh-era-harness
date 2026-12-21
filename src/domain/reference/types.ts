@@ -4,7 +4,7 @@
  * 数据来源：https://github.com/qirchen421/emuera.sk.doc 的
  * `docs/Reference/*.zh.md`（API 指令）、`docs/Emuera/*.zh.md`（语法/规格）、
  * `docs/tutorial/*.zh.md`（教程）。该数据沿用上游 **CC BY-NC 4.0**，
- * 与本仓库代码的 Apache-2.0 **分开管理**（见 NOTICE）。
+ * 与本仓库代码的 MIT-NC **分开管理**（见 NOTICE）。
  *
  * ⚠ 不变量：`id` **永不**拼进 URL 或文件名（规格页切段后会含 `#` 与 `/`）。
  * 需要追溯上游页面时一律使用 `sourcePath`。

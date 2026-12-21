@@ -6,6 +6,14 @@ The project is at `0.1.1`; this round is a patch release over `0.1.0`. The publi
 GitHub Release (`v0.1.1`) is distributed as the prebuilt `dsh-era-harness-0.1.1.tgz`;
 the npm package is not published yet. The repository was initialized on 2026-12-13.
 
+## Unreleased
+
+### Changed
+
+- **Code license changed from Apache-2.0 to MIT-NC** (MIT License with a non-commercial
+  restriction; see `LICENSE`). Releases `0.1.0` and `0.1.1` remain under Apache-2.0.
+  Bundled third-party data keeps its own licenses (see the `NOTICE-*.md` files).
+
 ## 0.1.1 - 2026-12-14
 
 ### Changed
