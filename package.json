@@ -1,6 +1,6 @@
 {
   "name": "dsh-era-harness",
-  "version": "0.1.2",
+  "version": "0.2.0",
   "description": "Era harness for DeepSeek Harness: an Era editing agent preset plus encoding-safe ERB tools.",
   "license": "SEE LICENSE IN LICENSE",
   "author": "Mishu",
@@ -26,16 +26,19 @@
     "access": "public"
   },
   "type": "module",
-  "main": "lib/index.js",
-  "types": "lib/index.d.ts",
+  "main": "lib/host.js",
+  "types": "lib/host.d.ts",
   "exports": {
     ".": {
-      "types": "./lib/index.d.ts",
-      "default": "./lib/index.js"
+      "types": "./lib/host.d.ts",
+      "default": "./lib/host.js"
     },
     "./tools": {
       "types": "./lib/index.d.ts",
       "default": "./lib/index.js"
+    },
+    "./client": {
+      "default": "./lib/client.js"
     },
     "./cordis.patch.yml": "./cordis.patch.yml",
     "./package.json": "./package.json",
@@ -49,7 +52,8 @@
     "CHANGELOG.md",
     "NOTICE-reference.md",
     "NOTICE-knowledge.md",
-    "NOTICE-emuera-lsp.md"
+    "NOTICE-emuera-lsp.md",
+    "NOTICE-guide.md"
   ],
   "engines": {
     "dsh": ">=0.2.0 <0.4.0"
@@ -57,10 +61,16 @@
   "dsh": {
     "bundle": {
       "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "inject": []
     }
   },
   "scripts": {
-    "build": "tsc -p tsconfig.json",
+    "build": "tsc -p tsconfig.json && tsc -p tsconfig.client.json && node scripts/build-client.mjs",
+    "build:host": "tsc -p tsconfig.json",
+    "build:client": "tsc -p tsconfig.client.json && node scripts/build-client.mjs",
     "typecheck": "tsc -p tsconfig.test.json",
     "test": "node --test \"test/*.test.ts\""
   },
@@ -82,6 +92,8 @@
     "@deepseek-ai/dsh-user-approval": "0.3.0-rc.2",
     "@deepseek-ai/schemastery": "~3.20.0",
     "@types/node": "^22.15.0",
+    "@types/react": "^19.3.0",
+    "@types/react-dom": "^19.3.0",
     "typescript": "~5.9.0"
   }
 }

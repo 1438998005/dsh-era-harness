@@ -19,6 +19,7 @@ function config(overrides: Partial<Config> = {}): Config {
     requireWriteApproval: true,
     maxBytes: 262144,
     maxLogBytes: 4194304,
+    globalMemory: true,
     ...overrides,
   }
 }

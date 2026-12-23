@@ -16,6 +16,13 @@
 # never deep-merged, so restate every field the row needs.
 
 - insert:
+    # Bare-name root row: mounts only the inert Host half (`src/host.ts`) and lets
+    # the web client materialize the Client half from `exports["./client"]`.
+    # No tools, policy, skills or prompt sections are registered here, so
+    # non-Era sessions stay clean.
+    - id: era-harness-client
+      name: dsh-era-harness
+
     - id: preset-era
       name: '@deepseek-ai/dsh-agent-preset'
       config:

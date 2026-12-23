@@ -2,9 +2,116 @@
 
 All notable changes to `dsh-era-harness` are recorded here.
 
-The project is at `0.1.2`; this round is a patch release over `0.1.1`. The public
-GitHub Release (`v0.1.2`) is distributed as the prebuilt `dsh-era-harness-0.1.2.tgz`;
-the npm package is not published yet. The repository was initialized on 2026-12-13.
+The project is at `0.2.0` (2026-12-23; not yet committed, tagged or published).
+The latest public GitHub Release is still `v0.1.2`, distributed as the prebuilt
+`dsh-era-harness-0.1.2.tgz`; the npm package is not published yet. The repository
+was initialized on 2026-12-13.
+
+## 0.2.0 - 2026-12-23
+
+> 本版本记录「引导与教程 + Client 插件 UI + 三项大工程（裁剪版）」以及发布前的系统性
+> 代码审查与缺陷修复。版本号已升至 `0.2.0`；tag、Release 与 npm 发布仍由维护者手动执行。
+
+### Added
+
+- **引导与教程内容层**（`src/guide/`，零运行时依赖、无 Node 内置模块导入）：34 篇原创文章
+  （入门通用 9 / 口上线 6 / 本体线 6 / 流程与进阶 5 / 常见问题 8）、30 条术语、4 组手册导读、
+  8 条知识白话、17 条功能导览、6 条示例句、7 条出处；口上作者与本体开发者两条线并重。内容只做
+  原创摘要并注明出处（见新增 `NOTICE-guide.md`），不转载纸蛇冰沙等「请勿转载」资料原文，也不
+  收录模板 ERB 或游戏文本。
+- **`era_guide` 工具**：只读 `list` / `read` / `search`，省略 `action` 时按 `id` / `query` 推断；
+  未知 id 返回相近条目建议。同时提供 `era-guide` 运行时技能（只讲解、不改文件）与 `/era-help`
+  静态速查卡命令；两者只在三个 Era 模式作用域可见。
+- **Client 插件 UI（B 路线，`src/client/` → 单文件 `lib/client.js`）**：
+  - 首启弹窗「Era 第一次见面」：本机第一次在会话中选中任意 Era 模式时弹一次，五步（认识 /
+    三种模式 / 游戏目录 / 两条路线 / 示例句）；焦点陷阱、Esc、背景 `inert`、焦点归还；完成/关闭
+    写 `localStorage['dsh-era-harness.guide.v1']` 后不再自动弹，可手动重开且不重置完成态。
+  - 每次开始对话的轻提示：Era 会话输入区上方短暂显示「新手引导 · 重新打开新手引导」，约 8 秒
+    自动消失、可手动关闭；点击强制重开弹窗。指南页顶部也可重新打开。
+  - 空会话起手区（`看引导` + 3 个示例句）、输入区「📖 指南」小按钮、右栏「Era 指南」页
+    （状态区 + 搜索 + 分类文章 + 术语表 / 手册导读 / 知识白话 / 功能导览 + 三个管理面板）、
+    每篇「我还是听不懂，请详细解释」预填、`plugins.detail.section`「怎么用（五分钟上手）」、
+    `plugins.bundle.activation` 启用引导条。
+  - 草稿预填统一走 `setDraft`（无引用芯片）或 `captureInsertion + insertText`（有芯片）；
+    有芯片时绝不回退 `setDraft`（插入失败由调用方改为复制提示词），任何路径都不调用 `submit`。
+  - **纯净化**：会话组件按 `agentPreset ∈ {era, era-persona, era-unrestricted}` 门控，非 Era 或
+    未知值直接返回 `null`；不注册设置页区块、引导账本、action-cards 或右栏全局入口。
+- **入口拆壳**：`package.json` 拆分 `exports["."]` → `lib/host.js`（空壳零注册，供裸包名根行
+  `era-harness-client` 挂 Client 半侧）、`exports["./tools"]` → `lib/index.js`、`exports["./client"]`
+  → `lib/client.js`；根 `cordis.patch.yml` 增至 4 条根 insert（1 根行 + 3 preset）。
+- **一键更新 eraTW**：`era_update_check`（只读，GitGud archive / 本地目录 / `.tar.gz`）、
+  `era_update_apply`（冲突裁决 `resolutions`、`expectedPlanHash`、`dryRun`、先备份到
+  `<gameRoot>/_备份/update_backup_*`、临时文件 + rename 原子写、state 最后写、`update.lock` 防并发）、
+  `era_update_rollback`（默认最近备份，支持 `dryRun`）。非 `dryRun` 的 apply/rollback 即使
+  `权限全开` 也**始终弹审批**；`.era-harness/`、`_备份/`、`sav/`、`debug/`、`.git/` 为受保护前缀。
+  v1 不支持 `.zip`、分页目录树 API、窗口化合并与 `/era-update` 命令（面板改为填入提示词）。
+- **专属知识库**：`era_kb_list` / `era_kb_read` / `era_kb_scaffold`，存放在
+  `<工作区>/.era-harness/knowledge/<slug>/`；`scaffold` 走写盘审批并仅允许写工作区/`gameRoot` 的
+  `.era-harness/knowledge/` 子树；每轮只在 Era 会话注入启用库的索引摘要（≤4096 字节，安全截断）。
+- **全局记忆**：`era_memory`（`list` / `add` / `update` / `remove`），存
+  `<DSH_HOME>/era-harness/global-memory.json`，原子写、损坏备份 `.corrupt-<stamp>`；上限 50 条、
+  每条 200 字；只在 Era 会话注入（≤4096 字节）。新增配置项 `globalMemory`（默认 `true`）。
+- **Client 构建管线**：`tsconfig.client.json` + 纯 Node 包装脚本 `scripts/build-client.mjs`
+  （不引入 bundler）；`npm run build` 依次构建 host、client 类型与 `lib/client.js`
+  （35 modules / 179,982 bytes）。
+- **文档**：`README.md` 顶部「五分钟上手」、工具表与四块新能力契约、已知限制；`NOTICE-guide.md`
+  并加入 `files`；`locale/zh.json` 保持 title/description（0.3.0 插件元数据无 detail/quickstart 字段）。
+
+### Changed
+
+- `src/index.ts` 的 `inject` 增加 `skills`、`commands`、`systemPrompt`；工具总数 15 → **23**。
+- `src/policy.ts`：`era_kb_scaffold` 纳入写盘审批门控；`era_update_apply` / `era_update_rollback`
+  非 `dryRun` 始终 `ask`；更新工具与 KB scaffold 增加各自根/工作区 guard 例外。
+- `src/config.ts` 新增 `globalMemory` 默认 `true`（旧字段默认值不变）。
+- `src/guide/query.ts` 的搜索摘要不再剥离工具名里的下划线（`era_read_erb` 不再显示成
+  `erareaderb`），并在 `test/guide-data.test.ts` 加断言。
+
+### Fixed
+
+- **Client 草稿预填在有引用芯片时不再回退 `setDraft`**（`src/client/prefill.ts`）：芯片存在时
+  `setDraft` 会覆盖整个草稿并丢掉引用；现在 `insertText` 失败或缺少插入 API 时返回 `false`，
+  由各入口走「复制提示词」兜底。
+- **更新器加锁提前且覆盖无变化分支**（`src/domain/update/apply.ts`）：非 `dryRun` 在读取
+  state / 列出更新源之前就拿 `update.lock`，把「没有文件需写入但更新基线」的分支也纳入锁内；
+  `rollbackUpdate` 同样在选备份前加锁，避免并发 apply 改变「最近备份」。`dryRun` 仍不加锁、
+  不创建 `.era-harness`。
+- **符号链接逃逸防护**：更新器拒绝 `<gameRoot>/_备份` 或 `.era-harness` 为符号链接/非目录
+  （备份分配、查找、显式 `backupDir`、state 写入与锁创建均检查）；专属知识库拒绝
+  `<workspace>/.era-harness` 或 `knowledge` 为符号链接/非目录，store、guard 与同步/异步
+  提示收集器一致跳过。
+- **专属知识库工具不再绕过作用域守卫**（`src/policy.ts`）：`era_kb_list` / `era_kb_read` /
+  `era_kb_scaffold` 的显式 `workspaceRoot` 只能是当前会话工作区或配置的 `gameRoot`；
+  `era_kb_scaffold` 审批理由会显示显式 `workspaceRoot`。
+- **启用提示条按包名严格门控**（`src/client/ActivationNote.ts`）：`packageName` 缺失或不是
+  `dsh-era-harness` 时返回 `null`，不再误渲染到其他插件的启用流程。
+- **Client 打包器模块表查找改为 `hasOwnProperty`**（`scripts/build-client.mjs`）：避免
+  `toString` / `constructor` 等原型链键被误判为模块；顺带移除未使用的导入与占位语句。
+- **全局记忆 ID 时间戳使用注入时钟**（`src/domain/memory/store.ts`）：`makeId` 改用
+  `this.now()` 而非 `Date.now()`，与 `createdAt`/`updatedAt` 保持一致。
+- 文档：删除 `知识库/10` §10.20 中不准确的「GitGud 分页」验收表述（实现为单次
+  `archive.tar.gz` 下载，未做分页 tree API）。
+
+### Tests
+
+- `npm run typecheck`: 0 errors（主 tsconfig + client tsconfig 经 `tsconfig.test.json` 覆盖）。
+- `npm test`: **428 tests / 423 passed / 5 skipped / 0 failed across 92 suites**（跳过项为 2 条
+  `ERATW_GAMEDIR` 语料闸 + 3 条 Windows 符号链接权限用例：KB 分片 1 条、备份/写盘 2 条）。
+- `npm run build`: 成功，`lib/client.js` 35 modules / 179,982 bytes。
+- `npm pack --dry-run`: 440 个文件，包含 `lib/host.js`、`lib/index.js`、`lib/client.js`、
+  `cordis.patch.yml`、`locale/zh.json` 与四份 NOTICE；不含 `.client-build/`、测试或临时文件。
+- 本轮复审新增回归用例：有芯片预填不回退 `setDraft`、apply 先锁后列更新源与无变化基线分支
+  受锁保护、`_备份` / `.era-harness` 符号链接拒绝、KB 工作区守卫与 symlink 注入拒绝、
+  `ActivationNote` 缺 `packageName` 不渲染。
+- 隔离 Web 实测（dsh `0.3.0-rc.2` + 独立 `DSH_HOME` + dev profile + 无头 Chrome CDP）：
+  标准模式零 Era DOM；首次选中 Era 模式弹出五步首启、焦点陷阱/Esc/背景 inert/账本写入后不再弹；
+  每次新开 Era 会话出现短提示并约 8 秒消失；hero 按钮、输入区「📖 指南」、指南页状态区/搜索/
+  全部分类视图/三个面板、详细解释预填不发送、插件详情「怎么用」、模式切换即时门控与纯净化均通过；
+  `/` 菜单在 Era 会话出现 `era-help` 与 `era-guide`，标准模式没有。
+- 自动化覆盖：`test/guide-data.test.ts`、`test/guide-tool.test.ts`、`test/client-helpers.test.ts`
+  （含 gate、草稿预填不提交、存储容错与客户端源码静态扫描）、`test/client-bundle.test.ts`
+  （假 loader、slot 白名单、零 Node 依赖）、`test/kb.test.ts`（11，1 skip）、`test/memory.test.ts`
+  （12）、`test/update-*.test.ts`（8 个文件 40 例），以及扩展的 `test/plugin-wiring.test.ts`、
+  `test/patch.test.ts`、`test/policy.test.ts`、`test/config.test.ts`。
 
 ## 0.1.2 - 2026-12-21
 

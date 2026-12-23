@@ -9,8 +9,10 @@ import type { EraIdentityMode } from './domain/identity.ts'
 /** Runtime configuration resolved by the Loader from the preset row. */
 export interface Config {
   /**
-   * Absolute root of the target eraTW project. Empty means "not configured":
-   * reads stay unrestricted, so set it to enable the write-scope guard.
+   * 你的 eraTW 工程根目录（含 `ERB/` 的那个文件夹）的绝对路径，例如
+   * `D:\games\eratw`。不知道从哪找起时留空：读文件不受限，写盘与引擎工具会
+   * 回落到当前会话工作区；填上后才会启用「工程根之外一律拒绝」的写盘边界。
+   * 改完重启会话生效。
    */
   gameRoot: string
   /**
@@ -24,8 +26,8 @@ export interface Config {
    */
   personaRoots: string[]
   /**
-   * Ask the user before a real (non-dryRun) `era_edit_erb` write. The
-   * unrestricted preset turns this off; the other two keep it on.
+   * 写盘前是否弹审批卡片。本体侧 / 口上侧默认开启（每次真写都问你）；权限全开
+   * 模式默认关闭（不逐条确认，但仍会备份）。不知道选哪个就保持默认。
    */
   requireWriteApproval: boolean
   /** Hard cap on bytes returned by one read. */
@@ -42,6 +44,11 @@ export interface Config {
    * default is deliberately higher than `maxBytes`.
    */
   maxLogBytes: number
+  /**
+   * 全局记忆开关（默认开启）。开启时，`era_memory` 管理的内容会注入到 Era
+   * 会话的系统提示里；设为 false 后既不注入，`era_memory` 也会拒绝修改。
+   */
+  globalMemory: boolean
 }
 
 export const Config: Schema<Config> = Schema.object({
@@ -52,4 +59,5 @@ export const Config: Schema<Config> = Schema.object({
   maxBytes: Schema.number().default(262144).min(1),
   maxLogBytes: Schema.number().default(4194304).min(1),
   baselineDir: Schema.string().default(''),
+  globalMemory: Schema.boolean().default(true),
 })

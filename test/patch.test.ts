@@ -67,6 +67,22 @@ describe('cordis.patch.yml identity series', () => {
     }
   })
 
+  test('root insert list has exactly one bare-name client row followed by three presets', async () => {
+    const source = await readFile(PATCH, 'utf8')
+    const insert = source.slice(source.indexOf('- insert:') + '- insert:'.length)
+    const rootStarts = [...insert.matchAll(/^ {4}- id: ([\w-]+)$/gm)]
+    assert.deepEqual(rootStarts.map(match => match[1]), [
+      'era-harness-client',
+      'preset-era',
+      'preset-era-persona',
+      'preset-era-unrestricted',
+    ])
+    const firstGap = (rootStarts[1]?.index ?? insert.length) - (rootStarts[0]?.index ?? 0)
+    const rootRow = insert.slice(rootStarts[0]?.index ?? 0, (rootStarts[0]?.index ?? 0) + firstGap)
+    assert.match(rootRow, /^ {6}name: dsh-era-harness$/m)
+    assert.doesNotMatch(rootRow, /config:|dsh-era-harness\/tools|identity:|requireWriteApproval:/)
+  })
+
   test('the old era id is preserved for existing sessions', async () => {
     const source = await readFile(PATCH, 'utf8')
     assert.match(source, /^ {8}id: era$/m)

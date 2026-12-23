@@ -8,3 +8,6 @@ lib/
 
 # 阶段1 生成的开发期补丁（由 scripts/make-dev-patch.mjs 生成）
 dev.patch.yml
+
+# Client 构建中间产物
+.client-build/

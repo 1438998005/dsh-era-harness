@@ -28,6 +28,7 @@ import {
   identityDescriptor,
   resolveGameRoot,
 } from './domain/identity.ts'
+import { isKbRootSafeSync } from './domain/kb/paths.ts'
 import { isInsideRoot } from './domain/path.ts'
 
 export { isInsideRoot } from './domain/path.ts'
@@ -35,8 +36,14 @@ export { isInsideRoot } from './domain/path.ts'
 /** Tools owned by this plugin; everything else is out of scope for the guard. */
 const OWNED_PREFIX = 'era_'
 
-/** The only write tool today. Future write tools can join this set. */
-const WRITE_TOOLS = new Set(['era_edit_erb', 'era_undo_edit'])
+/** Write tools routed through the approval gate. */
+const WRITE_TOOLS = new Set(['era_edit_erb', 'era_undo_edit', 'era_kb_scaffold'])
+
+/** Batch-write updater tools: always ask unless dryRun, ignoring requireWriteApproval. */
+const UPDATE_WRITE_TOOLS = new Set(['era_update_apply', 'era_update_rollback'])
+
+/** Workspace-scoped knowledge-base tools (no `path` argument). */
+const KB_TOOLS = new Set(['era_kb_list', 'era_kb_read', 'era_kb_scaffold'])
 
 /** Process-spawning tools: the approval boundary is before the child exists. */
 const GAME_START_TOOLS = new Set(['era_game_start', 'era_selftest'])
@@ -145,11 +152,73 @@ export function evaluateWriteGate(
   exec: Readonly<ToolExecution>,
   config: Config,
 ): PreToolDecision | undefined {
+  if (UPDATE_WRITE_TOOLS.has(exec.name)) {
+    if (booleanArg(exec, 'dryRun') === true) return undefined
+    // Whole-tree updater writes are a batch operation: always require a human,
+    // even in the unrestricted preset (`requireWriteApproval: false`).
+    const resolved = resolveGameRoot(config.gameRoot, sessionWorkspace(exec))
+    const rootText = resolved !== undefined
+      ? `${resolved.root}（来源：${gameRootSourceLabel(resolved.source)}）`
+      : '未确定（需要配置 gameRoot，或把会话工作区设为游戏目录）'
+    if (exec.name === 'era_update_apply') {
+      const localPath = stringArg(exec, 'localPath') ?? ''
+      const sourceArg = stringArg(exec, 'source') ?? ''
+      const sourceText = localPath !== ''
+        ? `本地源：${localPath}`
+        : sourceArg === 'local'
+          ? '本地源（未提供 localPath 时沿用上次离线源）'
+          : 'GitGud 社区源（默认）'
+      const expectedPlanHash = stringArg(exec, 'expectedPlanHash') ?? ''
+      const hasResolutions = (exec.arguments as Record<string, unknown> | undefined)?.resolutions !== undefined
+      return {
+        kind: 'ask',
+        reason: '整批写盘确认：将应用 eraTW 更新（不受「写盘逐条确认」开关影响，始终需要你批准）。\n'
+          + `游戏目录：${rootText}\n`
+          + `更新源：${sourceText}\n`
+          + `${hasResolutions ? '冲突决议：已随调用传入（mine 保留本地 / theirs 用社区版）\n' : ''}`
+          + `${expectedPlanHash !== '' ? `计划指纹：${expectedPlanHash}\n` : ''}`
+          + '处理方式：先备份到 _备份/update_backup_*，再逐个原子替换/删除文件，最后写 .era-harness/update-state.json；'
+          + '受保护路径（.era-harness/、_备份/、sav/、debug/、.git/）不会被改写。\n'
+          + '批准后才会写盘；拒绝则一个字节都不改。',
+      }
+    }
+    const backupDir = stringArg(exec, 'backupDir') ?? ''
+    return {
+      kind: 'ask',
+      reason: '整批写盘确认：将撤销一次 eraTW 更新（不受「写盘逐条确认」开关影响，始终需要你批准）。\n'
+        + `游戏目录：${rootText}\n`
+        + `备份目录：${backupDir !== '' ? backupDir : '最近一次 _备份/update_backup_*'}\n`
+        + '处理方式：按 manifest 还原被覆盖/删除的原文件、移除更新新增的文件，并把 update-state.json 恢复为更新前状态。\n'
+        + '批准后才会写盘；拒绝则保持现状。',
+    }
+  }
+
   if (!WRITE_TOOLS.has(exec.name)) return undefined
   // Only the edit tool has a real dry-run mode. `era_undo_edit` ignores an
   // extra `dryRun` field, so treating it as a dry run would create an approval
   // bypass.
   if (exec.name === 'era_edit_erb' && booleanArg(exec, 'dryRun') === true) return undefined
+
+  // Knowledge-base scaffold writes under <workspace>/.era-harness/knowledge;
+  // it has no `path` argument, so it answers to the plain approval switch.
+  if (exec.name === 'era_kb_scaffold') {
+    if (!config.requireWriteApproval) return undefined
+    const name = stringArg(exec, 'name')?.trim() || '（未命名）'
+    const slug = stringArg(exec, 'slug')?.trim()
+    const explicit = stringArg(exec, 'workspaceRoot')?.trim()
+    const workspace = explicit !== undefined && explicit !== ''
+      ? explicit
+      : sessionWorkspace(exec) ?? (config.gameRoot.trim() !== '' ? config.gameRoot.trim() : '（当前会话工作区）')
+    const where = slug !== undefined && slug !== ''
+      ? `${workspace}/.era-harness/knowledge/${slug}`
+      : `${workspace}/.era-harness/knowledge/<自动生成>`
+    return {
+      kind: 'ask',
+      reason: `新建专属知识库骨架：${name}\n`
+        + `位置：${where}\n`
+        + '将创建：kb.json、index.md（不会覆盖已有目录；ERB 文件一个字节都不改）。',
+    }
+  }
 
   const target = stringArg(exec, 'path')
   if (target === undefined) return undefined
@@ -194,6 +263,57 @@ export function evaluateEraScope(exec: Readonly<ToolExecution>, config: Config):
   // instead of being denied before it can classify the path.
   if (exec.name === 'era_identity') return undefined
 
+  // Updater tools target the game root implicitly. Without a configured root or
+  // a session workspace there is nothing safe to compare/apply/roll back.
+  if (exec.name.startsWith('era_update_')) {
+    const resolved = resolveGameRoot(config.gameRoot, sessionWorkspace(exec))
+    if (resolved !== undefined) return undefined
+    return {
+      reason: 'era update tools need a game root: configure gameRoot or open a session whose workspace is the eraTW game directory.',
+      info: { name: 'EraScopeError', code: 'ERA_UPDATE_NO_ROOT' },
+    }
+  }
+
+  // Knowledge-base tools take a workspace root (or fall back to session cwd /
+  // gameRoot) rather than a `path`. They may only operate on an allowed root,
+  // and that root's `.era-harness` / `knowledge` components must be real
+  // directories (never symlinks escaping the workspace).
+  if (KB_TOOLS.has(exec.name)) {
+    const explicit = stringArg(exec, 'workspaceRoot')?.trim()
+    const bases: string[] = []
+    const session = sessionWorkspace(exec)
+    if (typeof session === 'string' && session.trim() !== '' && isAbsolute(session)) bases.push(resolve(session))
+    const configured = config.gameRoot.trim()
+    if (configured !== '' && isAbsolute(configured)) bases.push(resolve(configured))
+    let workspace: string | undefined
+    if (explicit !== undefined && explicit !== '') {
+      if (!isAbsolute(explicit)) {
+        return {
+          reason: `${exec.name} 的 workspaceRoot 必须是绝对路径，且只能是当前会话工作区或配置的 gameRoot。`,
+          info: { name: 'EraScopeError', code: 'ERA_OUT_OF_SCOPE' },
+        }
+      }
+      const candidate = resolve(explicit)
+      const allowed = bases.some(base => isInsideRoot(base, candidate) && isInsideRoot(candidate, base))
+      if (!allowed) {
+        return {
+          reason: `${exec.name} 的 workspaceRoot 只能是当前会话工作区或配置的 gameRoot（拒绝 ${explicit}）。`,
+          info: { name: 'EraScopeError', code: 'ERA_OUT_OF_SCOPE' },
+        }
+      }
+      workspace = candidate
+    } else {
+      workspace = bases[0]
+    }
+    if (workspace !== undefined && !isKbRootSafeSync(workspace)) {
+      return {
+        reason: `${exec.name} 拒绝访问：工作区下的 .era-harness 或 knowledge 不是普通目录（可能是符号链接或文件）。`,
+        info: { name: 'EraScopeError', code: 'ERA_OUT_OF_SCOPE' },
+      }
+    }
+    return undefined
+  }
+
   // `era_profile` takes a directory as `root`, not `path`; leaving it
   // unguarded would let a configured root be bypassed with an arbitrary tree.
   // `era_game_start` and `era_selftest` take an engine name/path as `exe`.
@@ -206,6 +326,16 @@ export function evaluateEraScope(exec: Readonly<ToolExecution>, config: Config):
   if (root === '') return undefined
   const resolvedTarget = isAbsolute(target) ? target : resolve(root, target)
   if (isInsideRoot(root, resolvedTarget)) return undefined
+  // Harness-owned knowledge bases live under <workspace>/.era-harness/knowledge,
+  // which may sit outside the configured gameRoot; allow only that subtree.
+  const workspace = sessionWorkspace(exec)
+  for (const base of [workspace, config.gameRoot.trim()]) {
+    if (base === undefined || base === '' || !isAbsolute(base)) continue
+    if (!isKbRootSafeSync(base)) continue
+    const kbRoot = resolve(base, '.era-harness', 'knowledge')
+    const candidate = isAbsolute(target) ? resolve(target) : resolve(base, target)
+    if (isInsideRoot(kbRoot, candidate)) return undefined
+  }
 
   return {
     reason: `${exec.name} may only touch files inside the configured era project root (${root}).`,

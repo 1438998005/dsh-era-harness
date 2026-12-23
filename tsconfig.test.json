@@ -4,7 +4,9 @@
     "noEmit": true,
     "rootDir": ".",
     "allowImportingTsExtensions": true,
+    "lib": ["ES2023", "ESNext.Disposable", "DOM", "DOM.Iterable"],
     "types": ["node"]
   },
-  "include": ["src/**/*.ts", "test/**/*.ts"]
+  "include": ["src/**/*.ts", "test/**/*.ts"],
+  "exclude": []
 }

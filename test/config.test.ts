@@ -14,6 +14,8 @@ describe('Config byte caps', () => {
     assert.equal(config.maxBytes, 262144)
     assert.equal(config.maxLogBytes, 4194304)
     assert.equal(config.baselineDir, '')
+    assert.equal(config.globalMemory, true)
+    assert.equal(Config({ globalMemory: false } as never).globalMemory, false)
   })
 
   test('rejects zero and negative read caps', () => {
