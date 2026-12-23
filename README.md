@@ -5,7 +5,7 @@ era harness 的 **DeepSeek Harness 插件形态**：给 dsh 增加 **三个 Era 
 
 - 宿主：DeepSeek Harness（桌面版 / `npx @deepseek-ai/dsh`），实测兼容 `0.3.0-rc.2`（2026-12-14）
 - 适用对象：Emuera / ERABASIC 工程，兼容 eraTW 类项目
-- 状态：**23 个 Era 工具 + 「Era 工作台」（Client 插件 UI / `era_guide` / `era-guide` 技能 / `/era-help`）+ 三项大工程（一键更新 / 专属知识库 / 全局记忆）已落地**（2026-12-23，dsh `0.3.0-rc.2` Web 实测；版本 `0.2.0`，已本地提交，未推送/未打 tag/未发布）。类型检查、单元测试（430 例 / 425 通过 / 5 跳过）、构建与打包 dry-run 已通过；包含一轮系统性代码审查与缺陷修复（见 `CHANGELOG.md` 0.2.0 Fixed）以及随后的 Client UI 重做与五板块信息架构调整（见 `CHANGELOG.md` Unreleased）。**当前最新公开 GitHub Release 仍是 `v0.1.2`**（详见「安装」）；真实 Emuera CliDebug 握手、只读命令、隔离副本 `compile/boot/smoke/fuzz`、干净退出与窗口隐藏均已做进程级冒烟。
+- 状态：**23 个 Era 工具 + 「Era 工作台」（Client 插件 UI / `era_guide` / `era-guide` 技能 / `/era-help`）+ 三项大工程（一键更新 / 专属知识库 / 全局记忆）已落地**（2026-12-23，dsh `0.3.0-rc.2` Web 实测；版本 `0.2.0`，发布资产 `dsh-era-harness-0.2.0.tgz`，见 `CHANGELOG.md` 0.2.0）。类型检查、单元测试（430 例 / 425 通过 / 5 跳过）、构建与打包 dry-run 已通过；包含一轮系统性代码审查、缺陷修复、Client UI 重做与五板块信息架构调整；真实 Emuera CliDebug 握手、只读命令、隔离副本 `compile/boot/smoke/fuzz`、干净退出与窗口隐藏均已做进程级冒烟。
 
 ## 五分钟上手（dsh 版）
 
@@ -65,22 +65,20 @@ era harness 的 **DeepSeek Harness 插件形态**：给 dsh 增加 **三个 Era 
 
 **从 GitHub Release 安装（当前公开渠道）**
 
-> 当前公开最新 Release 是 `v0.1.2`，所以 `releases/latest` 下载的是 `dsh-era-harness-0.1.2.tgz`。
-> 仓库代码已到 `0.2.0`（已本地提交，尚未推送、打 tag 或发布），还没有 `v0.2.0` 的 Release 资产；
-> 要体验 0.2.0 的 Era 工作台与三项大工程，请用下面的「从本地目录安装」或等维护者发版。
+当前版本 `0.2.0`，从 Release 下载 `dsh-era-harness-0.2.0.tgz`：
 
 1. 打开 <https://github.com/1438998005/dsh-era-harness/releases/latest>，下载
-   `dsh-era-harness-0.1.2.tgz`。
+   `dsh-era-harness-0.2.0.tgz`。
 2. 桌面版：Plugins（插件）→ Add plugin（添加插件）→ 选中下载的 `.tgz`。
 3. CLI（先把 dsh 自带 Node 24 与 pnpm 垫片放进 PATH）：
 
    ```sh
-   npx @deepseek-ai/dsh plugin --profile web add "https://github.com/1438998005/dsh-era-harness/releases/latest/download/dsh-era-harness-0.1.2.tgz"
+   npx @deepseek-ai/dsh plugin --profile web add "https://github.com/1438998005/dsh-era-harness/releases/latest/download/dsh-era-harness-0.2.0.tgz"
    npx @deepseek-ai/dsh --profile web --dump-config
    ```
 
 > 不要下载 Release 页自动生成的 “Source code” 压缩包——它没有 `lib/`，安装后会加载失败。
-> 必须用 `dsh-era-harness-0.1.2.tgz` 资产；tarball 已带预构建 `lib/`，不需要
+> 必须用 `dsh-era-harness-0.2.0.tgz` 资产；tarball 已带预构建 `lib/`，不需要
 > `npm install`、`prepare` 或 `allowBuilds`。
 
 **从 npm 安装（暂未发布）**
@@ -536,7 +534,7 @@ emuera-lsp / guide）。发布渠道：
 | 渠道 | 地址 / 标识 | 说明 |
 |---|---|---|
 | GitHub 公开仓库 | <https://github.com/1438998005/dsh-era-harness> | 源码、issue、版本记录 |
-| GitHub Release | <https://github.com/1438998005/dsh-era-harness/releases/latest> | 当前公开安装渠道；最新公开 Release 为 `v0.1.2`（资产 `dsh-era-harness-0.1.2.tgz`）；`v0.2.0` 尚未打 tag/发布 |
+| GitHub Release | <https://github.com/1438998005/dsh-era-harness/releases/latest> | 当前公开安装渠道；最新 Release 为 `v0.2.0`（资产 `dsh-era-harness-0.2.0.tgz`） |
 | npm 公共包 | `dsh-era-harness` | 暂未发布（npm 发布受 2FA 限制）；不要用 registry 安装 |
 | dsh 插件市场 | 无内置 | dsh `0.3.0-rc.2`（实测 2026-12-14）仍没有官方插件索引；实验性 Discover 只读取用户自建索引 |
 
@@ -549,7 +547,7 @@ npm pack
 
 从 GitHub Release 安装时，dsh 会按 `engines.dsh`（`>=0.2.0 <0.4.0`）检查兼容性，并以精确版本写入
 profile。Git 源码安装必须固定到完整 40 位 commit，且需要作者提供 `prepare`、用户开启
-`allowBuilds`；当前不作为推荐路径。版本号 `0.2.0`；已本地提交，尚未推送、打 tag 或发布；变更记录见 `CHANGELOG.md`。
+`allowBuilds`；当前不作为推荐路径。版本号 `0.2.0`（tag `v0.2.0`）；变更记录见 `CHANGELOG.md`。
 
 ## 相关项目
 

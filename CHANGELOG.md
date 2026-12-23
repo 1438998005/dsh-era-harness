@@ -2,52 +2,15 @@
 
 All notable changes to `dsh-era-harness` are recorded here.
 
-The project is at `0.2.0` (2026-12-23; committed locally, not yet pushed, tagged or published).
-The latest public GitHub Release is still `v0.1.2`, distributed as the prebuilt
-`dsh-era-harness-0.1.2.tgz`; remote `master` is also at `v0.1.2` until the maintainer pushes.
-The npm package is not published yet. The repository was initialized on 2026-12-13.
-
-## Unreleased
-
-### Fixed
-
-- **所有主按钮白底白字**：`styles.ts` 原先用 `--dsw-alias-brand-primary` 配
-  `--dsw-alias-label-on-color`，在 dsh 暗色主题下两者都是白色。现主按钮改用
-  `--dsw-alias-button-primary-fill` / `--dsw-alias-label-primary-foreground` /
-  `--dsw-alias-button-primary-hover`，交互强调改用 `--dsw-alias-state-business-primary`。
-- 开发期补丁生成器 `make-dev-patch.mjs` 现替换全部 `dsh-era-harness/tools` 行（原先只替换第一处）。
-- 总览页 hero 在右栏纵向 flex 容器中被压缩到只剩 eyebrow 的问题：内容区子项禁止 `flex-shrink`。
-- 窄侧栏（容器宽 ≤560px）下右侧 186px 固定导航会挤扁内容：导航改为顶部横向滚动，并收紧内容边距。
-
-### Changed
-
-- **Client UI 重做与信息架构调整**：原「Era 指南」改名为 **「Era 工作台」**，右侧改为五个对等板块
-  （总览 / 上手指南 / 专属知识库 / 全局记忆 / 游戏更新）；新增共享 CSS（`ensureEraStyles`）与容器查询，
-  窄侧栏自动切为横向导航；专属知识库 / 全局记忆 / 游戏更新补齐步骤卡、适用边界、提示词模板与复制按钮；
-  新手引导弹窗、hero 起手区、输入区按钮、插件详情与启用引导条同步视觉更新；指南内功能导览与技能文案同步新名称。
-- 指南文章与功能导览文案同步为「Era 工作台」五板块，并修正不实描述：知识库/全局记忆没有可直接列表、
-  开关的表单；`era_memory` 只支持 `list` / `add` / `update` / `remove`，没有 `clear`。
-
-### Tests
-
-- `npm run typecheck`：0 错误。
-- `npm test`：**430 tests / 425 pass / 5 skipped / 0 fail / 93 suites**（跳过项为 2 条
-  `ERATW_GAMEDIR` 语料闸 + 3 条 Windows 符号链接权限用例）。
-- `npm run build`：成功，`lib/client.js` 35 modules / 227,820 bytes。
-- `npm pack --dry-run`：440 个文件。
-- 新增回归测试：主按钮配对使用 host 的 `--dsw-alias-button-primary-fill` /
-  `--dsw-alias-label-primary-foreground`；无 `document` 时 `ensureEraStyles()` 安全；
-  CSS 含窄侧栏 container query 与 `.era-workspace-content` 子项 `flex-shrink: 0`。
-- 隔离 Web（dsh `0.3.0-rc.2` + 独立 `DSH_HOME` + dev profile + 无头 Chrome）实测：首启五步主按钮可见、
-  hero 胶囊不挤压模式芯片、Era 工作台五板块、搜索「乱码」命中 9 条、文章详细解释预填 toast、
-  术语详情、知识库提示词卡、1440px 与 1024px（右栏 343px）布局，0 控制台错误。
+The project is at `0.2.0` (2026-12-23). Release tag `v0.2.0` is built and published by the
+tag-triggered GitHub Actions workflow as `dsh-era-harness-0.2.0.tgz`; the npm package is not
+published yet. The repository was initialized on 2026-12-13.
 
 ## 0.2.0 - 2026-12-23
 
-> 本版本记录「引导与教程 + Client 插件 UI + 三项大工程（裁剪版）」以及发布前的系统性
-> 代码审查与缺陷修复。版本号已升至 `0.2.0`；tag、Release 与 npm 发布仍由维护者手动执行。
-> 注：本节描述 v0.2.0 初始交付时的「Era 指南」界面；后续 UI 重做将其改名为「Era 工作台」
-> 并调整为五板块，见顶部 Unreleased。
+> 本版本记录「引导与教程 + Client 插件 UI + 三项大工程（裁剪版）」、发布前的系统性代码审查与
+> 缺陷修复，以及随后的 Client UI 重做与「Era 工作台」五板块信息架构调整。版本号 `0.2.0`；
+> GitHub Release 由 tag `v0.2.0` 触发的 `.github/workflows/release.yml` 发布；npm 未发布。
 
 ### Added
 
@@ -59,16 +22,23 @@ The npm package is not published yet. The repository was initialized on 2026-12-
 - **`era_guide` 工具**：只读 `list` / `read` / `search`，省略 `action` 时按 `id` / `query` 推断；
   未知 id 返回相近条目建议。同时提供 `era-guide` 运行时技能（只讲解、不改文件）与 `/era-help`
   静态速查卡命令；两者只在三个 Era 模式作用域可见。
-- **Client 插件 UI（B 路线，`src/client/` → 单文件 `lib/client.js`）**：
+- **Client 插件 UI「Era 工作台」（B 路线，`src/client/` → 单文件 `lib/client.js`）**：
+  - 视觉系统：`ensureEraStyles()` 向 `<head>` 注入唯一 `#era-harness-ui-styles`（无 `document`
+    环境安全 no-op），样式挂在 `.era-ui` 作用域；主按钮使用 host 对比安全 token
+    (`--dsw-alias-button-primary-fill` / `--dsw-alias-label-primary-foreground`)，交互强调用
+    `--dsw-alias-state-business-primary`；`.era-workspace` 用容器查询，窄侧栏（≤560px）自动切
+    顶部横向导航。
   - 首启弹窗「Era 第一次见面」：本机第一次在会话中选中任意 Era 模式时弹一次，五步（认识 /
-    三种模式 / 游戏目录 / 两条路线 / 示例句）；焦点陷阱、Esc、背景 `inert`、焦点归还；完成/关闭
-    写 `localStorage['dsh-era-harness.guide.v1']` 后不再自动弹，可手动重开且不重置完成态。
+    三种模式 / 游戏目录 / 两条路线 / 示例句）；品牌头、进度条、可选卡片与主按钮重绘；焦点陷阱、
+    Esc、背景 `inert`、焦点归还；完成/关闭写 `localStorage['dsh-era-harness.guide.v1']` 后不再
+    自动弹，可手动重开且不重置完成态。
   - 每次开始对话的轻提示：Era 会话输入区上方短暂显示「新手引导 · 重新打开新手引导」，约 8 秒
-    自动消失、可手动关闭；点击强制重开弹窗。指南页顶部也可重新打开。
-  - 空会话起手区（`看引导` + 3 个示例句）、输入区「📖 指南」小按钮、右栏「Era 指南」页
-    （状态区 + 搜索 + 分类文章 + 术语表 / 手册导读 / 知识白话 / 功能导览 + 三个管理面板）、
-    每篇「我还是听不懂，请详细解释」预填、`plugins.detail.section`「怎么用（五分钟上手）」、
-    `plugins.bundle.activation` 启用引导条。
+    自动消失、可手动关闭；点击强制重开弹窗。Era 工作台顶部也可重新打开。
+  - 空会话起手区（`Era 工作台` + `读工程 / 写口上 / 看日志` 3 个示例句）、输入区「Era 工作台」
+    按钮、右栏「Era 工作台」页（五个对等板块：总览 / 上手指南 / 专属知识库 / 全局记忆 / 游戏更新；
+    上手指南含搜索、分类文章、术语表 / 手册导读 / 知识白话 / 功能导览；知识库 / 记忆 / 更新各有
+    步骤卡、边界说明、提示词卡与复制按钮）、每篇「我还是听不懂，请详细解释」预填、
+    `plugins.detail.section`「怎么用（五分钟上手）」、`plugins.bundle.activation` 启用引导条。
   - 草稿预填统一走 `setDraft`（无引用芯片）或 `captureInsertion + insertText`（有芯片）；
     有芯片时绝不回退 `setDraft`（插入失败由调用方改为复制提示词），任何路径都不调用 `submit`。
   - **纯净化**：会话组件按 `agentPreset ∈ {era, era-persona, era-unrestricted}` 门控，非 Era 或
@@ -81,7 +51,7 @@ The npm package is not published yet. The repository was initialized on 2026-12-
   `<gameRoot>/_备份/update_backup_*`、临时文件 + rename 原子写、state 最后写、`update.lock` 防并发）、
   `era_update_rollback`（默认最近备份，支持 `dryRun`）。非 `dryRun` 的 apply/rollback 即使
   `权限全开` 也**始终弹审批**；`.era-harness/`、`_备份/`、`sav/`、`debug/`、`.git/` 为受保护前缀。
-  v1 不支持 `.zip`、分页目录树 API、窗口化合并与 `/era-update` 命令（面板改为填入提示词）。
+  v1 不支持 `.zip`、分页目录树 API、窗口化合并与 `/era-update` 命令（Era 工作台「游戏更新」板块改为填入提示词）。
 - **专属知识库**：`era_kb_list` / `era_kb_read` / `era_kb_scaffold`，存放在
   `<工作区>/.era-harness/knowledge/<slug>/`；`scaffold` 走写盘审批并仅允许写工作区/`gameRoot` 的
   `.era-harness/knowledge/` 子树；每轮只在 Era 会话注入启用库的索引摘要（≤4096 字节，安全截断）。
@@ -90,7 +60,7 @@ The npm package is not published yet. The repository was initialized on 2026-12-
   每条 200 字；只在 Era 会话注入（≤4096 字节）。新增配置项 `globalMemory`（默认 `true`）。
 - **Client 构建管线**：`tsconfig.client.json` + 纯 Node 包装脚本 `scripts/build-client.mjs`
   （不引入 bundler）；`npm run build` 依次构建 host、client 类型与 `lib/client.js`
-  （35 modules / 179,982 bytes）。
+  （35 modules；最终构建 227,820 bytes，见 Tests）。
 - **文档**：`README.md` 顶部「五分钟上手」、工具表与四块新能力契约、已知限制；`NOTICE-guide.md`
   并加入 `files`；`locale/zh.json` 保持 title/description（0.3.0 插件元数据无 detail/quickstart 字段）。
 
@@ -102,9 +72,24 @@ The npm package is not published yet. The repository was initialized on 2026-12-
 - `src/config.ts` 新增 `globalMemory` 默认 `true`（旧字段默认值不变）。
 - `src/guide/query.ts` 的搜索摘要不再剥离工具名里的下划线（`era_read_erb` 不再显示成
   `erareaderb`），并在 `test/guide-data.test.ts` 加断言。
+- **Client UI 重做与信息架构调整**：原「Era 指南」改名为 **「Era 工作台」**，右侧改为五个对等板块
+  （总览 / 上手指南 / 专属知识库 / 全局记忆 / 游戏更新）；新增共享 CSS（`ensureEraStyles`）与容器查询，
+  窄侧栏自动切为横向导航；专属知识库 / 全局记忆 / 游戏更新补齐步骤卡、适用边界、提示词模板与复制按钮；
+  新手引导弹窗、hero 起手区、输入区按钮、插件详情与启用引导条同步视觉更新；指南内功能导览与技能文案同步新名称。
+- 指南文章与功能导览文案同步为「Era 工作台」五板块，并修正不实描述：知识库/全局记忆没有可直接列表、
+  开关的表单；`era_memory` 只支持 `list` / `add` / `update` / `remove`，没有 `clear`。
 
 ### Fixed
 
+- **所有主按钮白底白字**：`styles.ts` 原先用 `--dsw-alias-brand-primary` 配
+  `--dsw-alias-label-on-color`，在 dsh 暗色主题下两者都是白色。现主按钮改用
+  `--dsw-alias-button-primary-fill` / `--dsw-alias-label-primary-foreground` /
+  `--dsw-alias-button-primary-hover`，交互强调改用 `--dsw-alias-state-business-primary`。
+- **总览页 hero 被压缩**：`.era-hero` 在右栏纵向 flex 容器中被 `overflow:hidden` 压到只剩 eyebrow；
+  修复为 `.era-workspace-content` 子项 `flex-shrink: 0`。
+- **窄侧栏导航挤压**：容器宽 ≤560px 时右侧 186px 固定导航挤扁内容；改为顶部横向滚动并收紧内容边距
+  （1024px 视口下右栏 343px 无横向溢出）。
+- 开发期补丁生成器 `make-dev-patch.mjs` 现替换全部 `dsh-era-harness/tools` 行（原先只替换第一处）。
 - **Client 草稿预填在有引用芯片时不再回退 `setDraft`**（`src/client/prefill.ts`）：芯片存在时
   `setDraft` 会覆盖整个草稿并丢掉引用；现在 `insertText` 失败或缺少插入 API 时返回 `false`，
   由各入口走「复制提示词」兜底。
@@ -130,20 +115,21 @@ The npm package is not published yet. The repository was initialized on 2026-12-
 
 ### Tests
 
-- `npm run typecheck`: 0 errors（主 tsconfig + client tsconfig 经 `tsconfig.test.json` 覆盖）。
-- `npm test`: **428 tests / 423 passed / 5 skipped / 0 failed across 92 suites**（跳过项为 2 条
+- `npm run typecheck`：0 错误（主 tsconfig + client tsconfig 经 `tsconfig.test.json` 覆盖）。
+- `npm test`：**430 tests / 425 pass / 5 skipped / 0 fail / 93 suites**（跳过项为 2 条
   `ERATW_GAMEDIR` 语料闸 + 3 条 Windows 符号链接权限用例：KB 分片 1 条、备份/写盘 2 条）。
-- `npm run build`: 成功，`lib/client.js` 35 modules / 179,982 bytes。
-- `npm pack --dry-run`: 440 个文件，包含 `lib/host.js`、`lib/index.js`、`lib/client.js`、
+- `npm run build`：成功，`lib/client.js` 35 modules / 227,820 bytes。
+- `npm pack --dry-run`：440 个文件，包含 `lib/host.js`、`lib/index.js`、`lib/client.js`、
   `cordis.patch.yml`、`locale/zh.json` 与四份 NOTICE；不含 `.client-build/`、测试或临时文件。
-- 本轮复审新增回归用例：有芯片预填不回退 `setDraft`、apply 先锁后列更新源与无变化基线分支
-  受锁保护、`_备份` / `.era-harness` 符号链接拒绝、KB 工作区守卫与 symlink 注入拒绝、
-  `ActivationNote` 缺 `packageName` 不渲染。
+- 回归用例：有芯片预填不回退 `setDraft`、apply 先锁后列更新源与无变化基线分支受锁保护、
+  `_备份` / `.era-harness` 符号链接拒绝、KB 工作区守卫与 symlink 注入拒绝、`ActivationNote`
+  缺 `packageName` 不渲染；主按钮 token 配对、无 `document` 时 `ensureEraStyles()` 安全、
+  CSS 含窄侧栏 container query 与 `.era-workspace-content` 子项 `flex-shrink: 0`、tab 标题为 `Era 工作台`。
 - 隔离 Web 实测（dsh `0.3.0-rc.2` + 独立 `DSH_HOME` + dev profile + 无头 Chrome CDP）：
-  标准模式零 Era DOM；首次选中 Era 模式弹出五步首启、焦点陷阱/Esc/背景 inert/账本写入后不再弹；
-  每次新开 Era 会话出现短提示并约 8 秒消失；hero 按钮、输入区「📖 指南」、指南页状态区/搜索/
-  全部分类视图/三个面板、详细解释预填不发送、插件详情「怎么用」、模式切换即时门控与纯净化均通过；
-  `/` 菜单在 Era 会话出现 `era-help` 与 `era-guide`，标准模式没有。
+  标准模式零 Era DOM；首启五步主按钮可见（亮色主题黑底白字）；hero 胶囊不挤压模式芯片；
+  Era 工作台五板块与搜索「乱码」9 条、文章详细解释预填 toast、术语详情、知识库提示词卡均正常；
+  1440px 与 1024px（右栏 343px 自动横向导航）布局无溢出；0 控制台错误。暗色主题按同一对
+  fill/foreground token 由单测锁定配对，未重新截图。
 - 自动化覆盖：`test/guide-data.test.ts`、`test/guide-tool.test.ts`、`test/client-helpers.test.ts`
   （含 gate、草稿预填不提交、存储容错与客户端源码静态扫描）、`test/client-bundle.test.ts`
   （假 loader、slot 白名单、零 Node 依赖）、`test/kb.test.ts`（11，1 skip）、`test/memory.test.ts`
