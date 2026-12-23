@@ -98,7 +98,7 @@ export function registerGlobalSlot(
   ctx.slots.register(options, component)
 }
 
-/** Register the right-sidebar "Era 指南" tab definition + its pane body slot. */
+/** Register the right-sidebar "Era 工作台" tab definition + its pane body slot. */
 export function registerGuideTab(ctx: ClientContextLike, title: () => string, body: ComponentType<any>): void {
   ctx.sidebarRightTabs?.register({ id: GUIDE_TAB_ID, kind: GUIDE_TAB_KIND, title })
   ctx.slots.inject('sidebar.right.pane.tab', () => ctx.slots.register(

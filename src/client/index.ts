@@ -21,15 +21,17 @@ import { GuideHint } from './GuideHint.ts'
 import { GuidePage } from './GuidePage.ts'
 import { HeroOptions } from './HeroOptions.ts'
 import { OnboardingHost } from './OnboardingHost.ts'
+import { ensureEraStyles } from './styles.ts'
 
 export const name = 'dsh-era-harness-client'
 export const inject = ['slots', 'sidebarRight', 'sidebarRightTabs']
 
 export function apply(ctx: ClientContextLike): void {
+  ensureEraStyles()
   setClientContext(ctx)
 
-  // Right-sidebar "Era 指南" tab (opened only from Era-gated buttons).
-  registerGuideTab(ctx, () => 'Era 指南', GuidePage)
+  // Right-sidebar "Era 工作台" tab (opened only from Era-gated buttons).
+  registerGuideTab(ctx, () => 'Era 工作台', GuidePage)
 
   // Session-scoped entry points (each component gates itself on the preset).
   registerSessionSlot(ctx, { name: 'conversation.input.left', id: 'era-guide-button', order: 40 }, GuideButton)

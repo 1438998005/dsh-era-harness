@@ -4,7 +4,6 @@
  */
 
 import * as React from 'react'
-import type { CSSProperties } from 'react'
 import { color, font, radius } from './styles.ts'
 
 const STEPS = [
@@ -17,24 +16,35 @@ const STEPS = [
 export function DetailSection(props: Record<string, unknown>): React.ReactElement | null {
   const subject = props.subject as { kind?: unknown; pkg?: { name?: unknown } } | undefined
   if (subject?.kind !== 'bundle' || subject?.pkg?.name !== 'dsh-era-harness') return null
-  const box: CSSProperties = {
-    border: `1px solid ${color.border1}`,
-    borderRadius: radius.md,
-    background: color.bgLayer1,
-    color: color.textPrimary,
-    fontFamily: font.family,
-    fontSize: 13,
-    lineHeight: 1.65,
-    padding: 14,
-    marginTop: 8,
-  }
-  return React.createElement('div', { 'data-era-detail-section': 'true', style: box },
-    React.createElement('div', { style: { fontWeight: 600, fontSize: 14, marginBottom: 6 } }, '怎么用（五分钟上手）'),
-    React.createElement('ol', { style: { margin: '0 0 8px', paddingLeft: 20, display: 'flex', flexDirection: 'column', gap: 4 } },
+  return React.createElement('div', {
+    'data-era-detail-section': 'true',
+    className: 'era-ui',
+    style: {
+      position: 'relative',
+      overflow: 'hidden',
+      border: `1px solid ${color.border1}`,
+      borderRadius: radius.xl,
+      background: `linear-gradient(135deg, ${color.accentSoft}, ${color.bgLayer1} 55%)`,
+      color: color.textPrimary,
+      fontFamily: font.family,
+      fontSize: 13,
+      lineHeight: 1.65,
+      padding: '14px 16px',
+      marginTop: 8,
+    },
+  },
+    React.createElement('div', { style: { display: 'flex', alignItems: 'center', gap: 9, marginBottom: 10 } },
+      React.createElement('span', { className: 'era-brand-mark', 'aria-hidden': 'true' }, 'E'),
+      React.createElement('div', null,
+        React.createElement('div', { style: { fontWeight: 700, fontSize: 14 } }, '怎么用（五分钟上手）'),
+        React.createElement('div', { style: { fontSize: 11, color: color.textTertiary } }, '启用后去任意 Era 会话打开右栏「Era 工作台」'),
+      ),
+    ),
+    React.createElement('ol', { style: { margin: '0 0 10px', paddingLeft: 20, display: 'flex', flexDirection: 'column', gap: 5 } },
       ...STEPS.map((step, index) => React.createElement('li', { key: `step-${index}` }, step)),
     ),
-    React.createElement('div', { style: { color: color.textSecondary, fontSize: 12 } },
-      '完整指南在任意 Era 会话的输入区「指南」按钮（右栏打开「Era 指南」），或输入 /era-help 看速查卡。',
+    React.createElement('div', { style: { color: color.textSecondary, fontSize: 12, paddingTop: 9, borderTop: `1px solid ${color.border1}` } },
+      '完整内容在任意 Era 会话输入区左侧的「Era 工作台」按钮（右栏打开：上手指南 / 专属知识库 / 全局记忆 / 游戏更新），或输入 /era-help 看速查卡。',
     ),
   )
 }

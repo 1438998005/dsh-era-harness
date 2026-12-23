@@ -33,6 +33,7 @@ function GuideHintInner(props: Record<string, unknown>): React.ReactElement | nu
   return React.createElement('div', {
     'data-era-guide-hint': 'true',
     role: 'status',
+    className: 'era-ui',
     style: {
       display: 'inline-flex',
       alignItems: 'center',
@@ -48,7 +49,7 @@ function GuideHintInner(props: Record<string, unknown>): React.ReactElement | nu
       lineHeight: 1.4,
     },
   },
-    React.createElement('span', { style: { ...badgeStyle, height: 16, fontSize: 10, background: color.bgLayer2, color: color.textSecondary } }, '新手引导'),
+    React.createElement('span', { style: { ...badgeStyle, height: 17, fontSize: 10, background: color.accentSoft, color: color.accent, fontWeight: 600 } }, '新手引导'),
     React.createElement('button', {
       type: 'button',
       'data-era-action': 'reopen-onboarding-hint',
@@ -60,10 +61,11 @@ function GuideHintInner(props: Record<string, unknown>): React.ReactElement | nu
         border: 'none',
         background: 'transparent',
         padding: 0,
-        color: color.brand,
+        color: color.accent,
         fontSize: 11,
         cursor: 'pointer',
         textDecoration: 'underline',
+        textUnderlineOffset: 2,
       },
     }, '重新打开新手引导'),
     React.createElement('button', {

@@ -176,7 +176,7 @@ export function registerGuideTools(ctx: Context, _config: Config): void {
         return {
           ok: true,
           action,
-          message: `Era 指南 · ${label}（${articles.length} 篇 / 共 ${GUIDE_ARTICLES.length} 篇，离线）：`,
+          message: `Era 上手指南 · ${label}（${articles.length} 篇 / 共 ${GUIDE_ARTICLES.length} 篇，离线）：`,
           items: articles.map(article => ({
             id: article.id,
             title: article.title,

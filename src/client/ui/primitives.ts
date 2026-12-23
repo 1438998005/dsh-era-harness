@@ -1,29 +1,20 @@
 /**
  * Minimal React primitives built with `createElement` (no JSX build step).
- * Styling comes from inline objects in `../styles.ts`.
+ * Visual styling lives in the shared `.era-ui` stylesheet from `../styles.ts`.
  */
 
 import * as React from 'react'
 import type { CSSProperties, ReactNode } from 'react'
-import {
-  badgeStyle,
-  baseTextStyle,
-  buttonBaseStyle,
-  cardStyle,
-  color,
-  ghostButtonStyle,
-  inputStyle,
-  primaryButtonStyle,
-  radius,
-} from '../styles.ts'
+import { badgeStyle, cardStyle, color, inputStyle } from '../styles.ts'
 
 export interface ButtonProps {
   children?: ReactNode
   onClick?: (event: React.MouseEvent<HTMLButtonElement>) => void
   title?: string
-  variant?: 'default' | 'primary' | 'ghost' | 'link'
+  variant?: 'default' | 'primary' | 'ghost' | 'link' | 'soft'
   disabled?: boolean
   style?: CSSProperties
+  className?: string
   'aria-label'?: string
   'data-era-action'?: string
   type?: 'button' | 'submit'
@@ -31,18 +22,6 @@ export interface ButtonProps {
 
 export function EraButton(props: ButtonProps): React.ReactElement {
   const variant = props.variant ?? 'default'
-  const base = variant === 'primary'
-    ? primaryButtonStyle
-    : variant === 'ghost'
-      ? ghostButtonStyle
-      : variant === 'link'
-        ? { ...ghostButtonStyle, padding: 0, height: 'auto', color: color.brand, textDecoration: 'underline' }
-        : buttonBaseStyle
-  const style: CSSProperties = {
-    ...base,
-    ...(props.disabled === true ? { opacity: 0.5, cursor: 'not-allowed' } : null),
-    ...props.style,
-  }
   return React.createElement('button', {
     type: props.type ?? 'button',
     onClick: props.disabled === true ? undefined : props.onClick,
@@ -50,18 +29,21 @@ export function EraButton(props: ButtonProps): React.ReactElement {
     title: props.title,
     'aria-label': props['aria-label'],
     'data-era-action': props['data-era-action'],
-    style,
+    className: props.className !== undefined ? `era-btn ${props.className}` : 'era-btn',
+    'data-variant': variant,
+    style: props.style ?? {},
   }, props.children)
 }
 
-export function EraCard(props: { children?: ReactNode; style?: CSSProperties; onClick?: () => void; selected?: boolean; role?: string; 'aria-label'?: string }): React.ReactElement {
+export function EraCard(props: { children?: ReactNode; style?: CSSProperties; onClick?: () => void; selected?: boolean; role?: string; 'aria-label'?: string; className?: string }): React.ReactElement {
   const style: CSSProperties = {
     ...cardStyle,
-    ...(props.selected === true ? { borderColor: color.brand, boxShadow: `0 0 0 1px ${color.brand} inset` } : null),
+    ...(props.selected === true ? { borderColor: color.accent, boxShadow: `0 0 0 1px ${color.accent} inset` } : null),
     ...(props.onClick !== undefined ? { cursor: 'pointer' } : null),
     ...props.style,
   }
   return React.createElement('div', {
+    className: props.className !== undefined ? `era-card ${props.className}` : 'era-card',
     style,
     onClick: props.onClick,
     role: props.role,
@@ -73,7 +55,7 @@ export function EraSection(props: { title?: ReactNode; children?: ReactNode; sty
   return React.createElement('section', { style: { display: 'flex', flexDirection: 'column', gap: 8, ...props.style } },
     props.title !== undefined || props.actions !== undefined
       ? React.createElement('div', { style: { display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 } },
-        React.createElement('div', { style: { ...baseTextStyle, fontWeight: 600, fontSize: 13 } }, props.title),
+        React.createElement('div', { style: { fontWeight: 600, fontSize: 13, color: color.textPrimary } }, props.title),
         props.actions,
       )
       : null,
@@ -82,7 +64,7 @@ export function EraSection(props: { title?: ReactNode; children?: ReactNode; sty
 }
 
 export function EraBadge(props: { children?: ReactNode; style?: CSSProperties }): React.ReactElement {
-  return React.createElement('span', { style: { ...badgeStyle, ...props.style } }, props.children)
+  return React.createElement('span', { className: 'era-badge', style: { ...badgeStyle, ...props.style } }, props.children)
 }
 
 export function EraInput(props: {
@@ -98,6 +80,7 @@ export function EraInput(props: {
     onChange: (event: React.ChangeEvent<HTMLInputElement>) => props.onChange(event.target.value),
     placeholder: props.placeholder,
     'aria-label': props['aria-label'],
+    className: 'era-input',
     style: { ...inputStyle, ...props.style },
   })
 }
@@ -112,6 +95,7 @@ export function EraSpacer(): React.ReactElement {
 
 export function EraScrollArea(props: { children?: ReactNode; style?: CSSProperties }): React.ReactElement {
   return React.createElement('div', {
+    className: 'era-scroll',
     style: {
       overflowY: 'auto',
       overflowX: 'hidden',
@@ -120,7 +104,6 @@ export function EraScrollArea(props: { children?: ReactNode; style?: CSSProperti
       gap: 10,
       paddingRight: 2,
       scrollbarWidth: 'thin',
-      borderRadius: radius.sm,
       ...props.style,
     },
   }, props.children)

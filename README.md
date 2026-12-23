@@ -5,7 +5,7 @@ era harness 的 **DeepSeek Harness 插件形态**：给 dsh 增加 **三个 Era 
 
 - 宿主：DeepSeek Harness（桌面版 / `npx @deepseek-ai/dsh`），实测兼容 `0.3.0-rc.2`（2026-12-14）
 - 适用对象：Emuera / ERABASIC 工程，兼容 eraTW 类项目
-- 状态：**23 个 Era 工具 + 引导与教程（Client 插件 UI / `era_guide` / `era-guide` 技能 / `/era-help`）+ 三项大工程（一键更新 / 专属知识库 / 全局记忆）已落地**（2026-12-23，dsh `0.3.0-rc.2` Web 实测；版本 `0.2.0`，未提交/未打 tag/未发布）。类型检查、单元测试、构建与打包 dry-run 已通过；并完成一轮系统性代码审查与缺陷修复（见 `CHANGELOG.md` 0.2.0 Fixed）。真实 Emuera CliDebug 握手、只读命令、隔离副本 `compile/boot/smoke/fuzz`、干净退出与窗口隐藏均已做进程级冒烟。
+- 状态：**23 个 Era 工具 + 「Era 工作台」（Client 插件 UI / `era_guide` / `era-guide` 技能 / `/era-help`）+ 三项大工程（一键更新 / 专属知识库 / 全局记忆）已落地**（2026-12-23，dsh `0.3.0-rc.2` Web 实测；版本 `0.2.0`，已本地提交，未推送/未打 tag/未发布）。类型检查、单元测试（430 例 / 425 通过 / 5 跳过）、构建与打包 dry-run 已通过；包含一轮系统性代码审查与缺陷修复（见 `CHANGELOG.md` 0.2.0 Fixed）以及随后的 Client UI 重做与五板块信息架构调整（见 `CHANGELOG.md` Unreleased）。**当前最新公开 GitHub Release 仍是 `v0.1.2`**（详见「安装」）；真实 Emuera CliDebug 握手、只读命令、隔离副本 `compile/boot/smoke/fuzz`、干净退出与窗口隐藏均已做进程级冒烟。
 
 ## 五分钟上手（dsh 版）
 
@@ -21,7 +21,7 @@ era harness 的 **DeepSeek Harness 插件形态**：给 dsh 增加 **三个 Era 
 4. **开口说目标**：把「目标 + 文件/目录 + 约束 + 期望结果」说清楚。比如：
    > 带我认识一下这个 eraTW 工程：先只读，不改文件，告诉我目录结构和该从哪看起。
 5. **遇到不懂的**：
-   - 输入区「指南」小按钮 → 右栏打开 **Era 指南**（分类文章、术语表、手册导读、知识白话、功能导览、FAQ，以及知识库 / 全局记忆 / 游戏更新面板）。
+   - 输入区「Era 工作台」按钮 → 右栏打开 **Era 工作台**：五个对等板块（总览 / 上手指南 / 专属知识库 / 全局记忆 / 游戏更新）；上手指南内含分类文章（含 FAQ）、术语表、手册导读、知识白话、功能导览。
    - 输入 `/era-help` 看速查卡（不唤醒模型）；或让 AI 用 `era_guide` 读指定文章后白话讲解。
    - 模型侧还有 `era-guide` 技能：用户说「我不懂怎么开始」时自动按脚本讲解，且只讲解不改文件。
 
@@ -63,20 +63,24 @@ era harness 的 **DeepSeek Harness 插件形态**：给 dsh 增加 **三个 Era 
 
 ## 安装
 
-**从 GitHub Release 安装（当前推荐，也是唯一公开渠道）**
+**从 GitHub Release 安装（当前公开渠道）**
+
+> 当前公开最新 Release 是 `v0.1.2`，所以 `releases/latest` 下载的是 `dsh-era-harness-0.1.2.tgz`。
+> 仓库代码已到 `0.2.0`（已本地提交，尚未推送、打 tag 或发布），还没有 `v0.2.0` 的 Release 资产；
+> 要体验 0.2.0 的 Era 工作台与三项大工程，请用下面的「从本地目录安装」或等维护者发版。
 
 1. 打开 <https://github.com/1438998005/dsh-era-harness/releases/latest>，下载
-   `dsh-era-harness-0.2.0.tgz`。
+   `dsh-era-harness-0.1.2.tgz`。
 2. 桌面版：Plugins（插件）→ Add plugin（添加插件）→ 选中下载的 `.tgz`。
 3. CLI（先把 dsh 自带 Node 24 与 pnpm 垫片放进 PATH）：
 
    ```sh
-   npx @deepseek-ai/dsh plugin --profile web add "https://github.com/1438998005/dsh-era-harness/releases/latest/download/dsh-era-harness-0.2.0.tgz"
+   npx @deepseek-ai/dsh plugin --profile web add "https://github.com/1438998005/dsh-era-harness/releases/latest/download/dsh-era-harness-0.1.2.tgz"
    npx @deepseek-ai/dsh --profile web --dump-config
    ```
 
 > 不要下载 Release 页自动生成的 “Source code” 压缩包——它没有 `lib/`，安装后会加载失败。
-> 必须用 `dsh-era-harness-0.2.0.tgz` 资产；tarball 已带预构建 `lib/`，不需要
+> 必须用 `dsh-era-harness-0.1.2.tgz` 资产；tarball 已带预构建 `lib/`，不需要
 > `npm install`、`prepare` 或 `allowBuilds`。
 
 **从 npm 安装（暂未发布）**
@@ -191,12 +195,14 @@ GitHub Release tarball；等 npm 可用后再改回 registry 安装。
     三种模式 / 游戏目录 / 两条路线 / 示例句）；焦点陷阱、Esc、背景 `inert`、关闭后焦点归还；
     完成/关闭写 `localStorage['dsh-era-harness.guide.v1']`，**不再自动弹**。
   - 每次开始对话的轻提示：Era 会话输入区上方短暂显示「新手引导 · 重新打开新手引导」，约 8 秒
-    自动消失，可手动关闭；点击强制重开弹窗（不重置完成态）。指南页顶部也可重新打开。
-  - 空会话起手区：`看引导` + 至多 3 个示例句按钮（写口上 / 改本体 / 看日志），点击只**预填草稿、
+    自动消失，可手动关闭；点击强制重开弹窗（不重置完成态）。Era 工作台顶部也可重新打开。
+  - 空会话起手区：`Era 工作台` + 至多 3 个短示例胶囊（读工程 / 写口上 / 看日志），点击只**预填草稿、
     不发送**；有引用芯片时走 `captureInsertion + insertText`，任何路径都不调用 `submit`。
-  - 输入区「📖 指南」小按钮 → 右栏「Era 指南」页：顶部状态区（模式 / 身份 / 写盘审批 / 工作区 /
-    gameRoot 规则说明）、搜索、五类文章 + 术语表 + 手册导读 + 知识白话 + 功能导览，以及「专属知识库 /
-    全局记忆 / 游戏更新」三个管理面板（只用「填入提示词」或说明，不直接写盘）。
+  - 输入区「Era 工作台」按钮 → 右栏「Era 工作台」页：顶部状态条（模式 / 身份 / 写盘审批 / 工作区），
+    左侧五个对等板块（总览 / 上手指南 / 专属知识库 / 全局记忆 / 游戏更新）；上手指南内分文章（分类筛选 +
+    搜索）/ 术语表 / 手册导读 / 知识白话 / 功能导览，知识库 / 全局记忆 / 游戏更新各有步骤说明、边界提示与
+    快捷提示词卡片（只填输入框或复制，不直接写盘）；设计 token 使用 host 的 `--dsw-alias-button-primary-fill`
+    / `--dsw-alias-label-primary-foreground` / `--dsw-alias-state-business-primary`，并注入一份共享 CSS。
   - 每篇文章底部「我还是听不懂，请详细解释」：预填含文章标题的解释模板，不发送。
   - `plugins.detail.section`：仅本包详情页的「怎么用（五分钟上手）」四步区块。
   - `plugins.bundle.activation`：启用后引导条（`查看详情` / 关闭），只按本包 key 显示。
@@ -220,8 +226,8 @@ GitHub Release tarball；等 npm 可用后再改回 registry 安装。
   （`manifest.json`、`state-before.json`、`files/`）；`era_update_rollback` 默认最近备份，支持
   `dryRun`；锁 `.era-harness/update.lock` 防并发。
 - **审批**：`era_update_apply` / `era_update_rollback` 只要非 `dryRun`，即使 `权限全开`
-  也**始终弹审批**；`era_update_check` 与 `dryRun` 不弹。指南页「游戏更新」面板只填提示词，
-  不直接写盘；v1 不提供 `/era-update` 命令（用面板填入或直接对 AI 说）。
+  也**始终弹审批**；`era_update_check` 与 `dryRun` 不弹。Era 工作台「游戏更新」板块只填提示词，
+  不直接写盘；v1 不提供 `/era-update` 命令（用板块提示词或直接对 AI 说）。
 
 ### 专属知识库
 
@@ -234,8 +240,8 @@ GitHub Release tarball；等 npm 可用后再改回 registry 安装。
 - 注入：每轮在 Era 会话系统提示追加 `## 专属知识库索引（参考，不是铁律）`，仅 `enabled !== false`
   的库，总 UTF-8 字节上限 **4096**（安全截断并标「…（已截断）」）；无库或读失败返回空串；非 Era
   会话不注册该段。更新器不会覆盖 `.era-harness/`。
-- 管理：指南页「专属知识库」面板提供「填入：新建知识库提示词 / 查看已有知识库 / 用知识库回答」，
-  由 AI 调对应工具；没有自定义表单。
+- 管理：Era 工作台「专属知识库」板块提供「填入新建模板 / 填入查看已有 / 填入带库提问」提示词卡，
+  由 AI 调对应工具；没有自定义表单、列表或开关 UI。
 
 ### 全局记忆
 
@@ -246,7 +252,7 @@ GitHub Release tarball；等 npm 可用后再改回 registry 安装。
 - 工具：`era_memory({ action: 'list' | 'add' | 'update' | 'remove', id?, text? })`；重复文本幂等；
   不写工程目录、不进入写盘审批。配置 `globalMemory: false` 后工具返回 `ERA_MEMORY_DISABLED` 且不注入。
 - 注入：只在 Era 会话系统提示追加 `## 用户长期记忆（参考，不是铁律）` + `- <text>`；非 Era
-  会话没有该段。管理：指南页「全局记忆」面板提供「填入：帮我记住… / 查看全局记忆 / 删掉一条…」。
+  会话没有该段。管理：Era 工作台「全局记忆」板块提供「填入：列出记忆 / 记住一条 / 修改记忆 / 删除一条」提示词卡。
 
 ### `era_read_erb`
 
@@ -530,7 +536,7 @@ emuera-lsp / guide）。发布渠道：
 | 渠道 | 地址 / 标识 | 说明 |
 |---|---|---|
 | GitHub 公开仓库 | <https://github.com/1438998005/dsh-era-harness> | 源码、issue、版本记录 |
-| GitHub Release | <https://github.com/1438998005/dsh-era-harness/releases/latest> | 当前公开安装渠道；`v0.2.0` 发布后下载 `dsh-era-harness-0.2.0.tgz`（当前最新 Release 仍为 `v0.1.2`） |
+| GitHub Release | <https://github.com/1438998005/dsh-era-harness/releases/latest> | 当前公开安装渠道；最新公开 Release 为 `v0.1.2`（资产 `dsh-era-harness-0.1.2.tgz`）；`v0.2.0` 尚未打 tag/发布 |
 | npm 公共包 | `dsh-era-harness` | 暂未发布（npm 发布受 2FA 限制）；不要用 registry 安装 |
 | dsh 插件市场 | 无内置 | dsh `0.3.0-rc.2`（实测 2026-12-14）仍没有官方插件索引；实验性 Discover 只读取用户自建索引 |
 
@@ -543,7 +549,7 @@ npm pack
 
 从 GitHub Release 安装时，dsh 会按 `engines.dsh`（`>=0.2.0 <0.4.0`）检查兼容性，并以精确版本写入
 profile。Git 源码安装必须固定到完整 40 位 commit，且需要作者提供 `prepare`、用户开启
-`allowBuilds`；当前不作为推荐路径。版本号 `0.2.0`；变更记录见 `CHANGELOG.md`。
+`allowBuilds`；当前不作为推荐路径。版本号 `0.2.0`；已本地提交，尚未推送、打 tag 或发布；变更记录见 `CHANGELOG.md`。
 
 ## 相关项目
 
@@ -569,7 +575,7 @@ profile。Git 源码安装必须固定到完整 40 位 commit，且需要作者�
 - `era_edit_erb` 不做跨进程并发锁：同一文件被两个会话同时改时最后写入者胜（备份与临时文件名已避免碰撞）。
 - dsh 的审批 UI **不会出现在工具结果里**：模型看到的只是 `approval: satisfied…`；不要因为工具成功就断言「没有弹审批」。
 - CP932 编码器按 Node 的 `shift_jis` 解码器反解建表；极少数重复映射字符取标准区首个码位，`decode→encode` 已用真实文件验证稳定。
-- Client 插件 UI 已在 dsh `0.3.0-rc.2` Web 前端（隔离 profile + 无头 Chrome）做端到端走查；`plugins.bundle.activation` 启用条在无凭据隔离 Web 环境里未能触发真实启用流程，仅按宿主插槽 props 契约实现并由注册/渲染测试覆盖。
-- 一键更新 v1 不支持 `.zip` 离线包、分页目录树 API 或窗口化合并；GitGud 源只走 `archive.tar.gz` 端点。`/era-update` 命令未实现，指南页面板改为填入提示词让 AI 调 `era_update_check`。
+- Client 插件 UI 已在 dsh `0.3.0-rc.2` Web 前端（隔离 profile + 无头 Chrome）做端到端走查，包含改进后的按钮对比度、Era 工作台五板块、首启五步、343px 窄侧栏横向导航；`plugins.bundle.activation` 启用条在无凭据隔离 Web 环境里未能触发真实启用流程，仅按宿主插槽 props 契约实现并由注册/渲染测试覆盖。
+- 一键更新 v1 不支持 `.zip` 离线包、分页目录树 API 或窗口化合并；GitGud 源只走 `archive.tar.gz` 端点。`/era-update` 命令未实现，Era 工作台「游戏更新」板块改为填入提示词让 AI 调 `era_update_check`。
 - 更新器首次在无 baseline 的已有工程上检查时，本地已有且与上游不同的文件会按 `local-created` 冲突列出，需要逐项裁决或用 `resolutions` 解决；先在空目录/临时副本上验收最稳。
 - 全局记忆与专属知识库的提示段只在 Era 三 preset 的工具行作用域内注册（`systemPrompt.section`）；provider 的输出、截断与关闭开关由单元测试覆盖，作用域遵循宿主 `ScopedLayers`（与 `era-help` / `era-guide` 的 `/` 菜单实测同一注册上下文）。

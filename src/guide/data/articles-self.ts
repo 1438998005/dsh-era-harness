@@ -138,7 +138,7 @@ export const ARTICLES_SELF: readonly GuideArticle[] = [
 - **\`era_search_knowledge\`**：按关键词搜多条知识并返回片段。
 
 ## 「白话卡」是什么
-指南页的「知识白话」对每条给三句话：一句话解释、为什么重要、什么时候该问 AI。它不是知识原文的替代，读完白话仍建议让 AI 调 \`era_knowledge\` 看契约细节。
+Era 工作台的「上手指南 → 知识白话」对每条给三句话：一句话解释、为什么重要、什么时候该问 AI。它不是知识原文的替代，读完白话仍建议让 AI 调 \`era_knowledge\` 看契约细节。
 
 ## 什么时候用
 - 改口上前：看 \`kojo-structure-contracts\` 与 \`encoding-discipline\`。

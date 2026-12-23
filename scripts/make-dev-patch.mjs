@@ -27,9 +27,10 @@ const useLib = process.argv.includes('--lib')
 const target = pathToFileURL(join(root, useLib ? 'lib/index.js' : 'src/index.ts')).href
 
 const source = await readFile(join(root, 'cordis.patch.yml'), 'utf8')
-const row = /^(\s*)name:\s*dsh-era-harness\/tools\s*$/m
+const row = /^(\s*)name:\s*dsh-era-harness\/tools\s*$/gm
 
-if (!row.test(source)) {
+const matches = source.match(row)
+if (matches === null) {
   console.error('make-dev-patch: could not find the `name: dsh-era-harness/tools` row in cordis.patch.yml')
   process.exit(1)
 }

@@ -102,7 +102,7 @@ describe('client bundle', () => {
     assert.equal(rec.tabs.length, 1)
     assert.equal(rec.tabs[0]?.id, GUIDE_TAB_ID)
     assert.equal(rec.tabs[0]?.kind, GUIDE_TAB_KIND)
-    assert.equal(rec.tabs[0]?.title(), 'Era 指南')
+    assert.equal(rec.tabs[0]?.title(), 'Era 工作台')
     assert.ok(rec.sessionSlots.some(slot => slot.name === 'sidebar.right.pane.tab' && slot.id === GUIDE_TAB_ID))
     assert.ok(rec.sessionSlots.length >= 1)
     for (const slot of rec.sessionSlots) {

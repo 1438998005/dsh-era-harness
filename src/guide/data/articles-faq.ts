@@ -128,7 +128,7 @@ export const ARTICLES_FAQ: readonly GuideArticle[] = [
     id: 'faq-explain-more',
     title: '「详细解释」按钮是怎么回事？怎么让 AI 讲得更白话？',
     category: 'faq',
-    summary: '指南页每篇文章都有「详细解释」按钮：它只把一段请求填进当前会话草稿（不自动发送、不改文件），你可以改完再发。',
+    summary: 'Era 工作台的上手指南里每篇文章都有「详细解释」按钮：它只把一段请求填进当前会话草稿（不自动发送、不改文件），你可以改完再发。',
     relatedIds: ['first-chat', 'what-is-era-harness'],
     verified: '对照 Client prefill 设计与 0.3.0 inputActions 实测核对于 2026-12-23',
     body: `## 详细解释按钮做什么

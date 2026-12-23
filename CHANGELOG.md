@@ -2,15 +2,52 @@
 
 All notable changes to `dsh-era-harness` are recorded here.
 
-The project is at `0.2.0` (2026-12-23; not yet committed, tagged or published).
+The project is at `0.2.0` (2026-12-23; committed locally, not yet pushed, tagged or published).
 The latest public GitHub Release is still `v0.1.2`, distributed as the prebuilt
-`dsh-era-harness-0.1.2.tgz`; the npm package is not published yet. The repository
-was initialized on 2026-12-13.
+`dsh-era-harness-0.1.2.tgz`; remote `master` is also at `v0.1.2` until the maintainer pushes.
+The npm package is not published yet. The repository was initialized on 2026-12-13.
+
+## Unreleased
+
+### Fixed
+
+- **所有主按钮白底白字**：`styles.ts` 原先用 `--dsw-alias-brand-primary` 配
+  `--dsw-alias-label-on-color`，在 dsh 暗色主题下两者都是白色。现主按钮改用
+  `--dsw-alias-button-primary-fill` / `--dsw-alias-label-primary-foreground` /
+  `--dsw-alias-button-primary-hover`，交互强调改用 `--dsw-alias-state-business-primary`。
+- 开发期补丁生成器 `make-dev-patch.mjs` 现替换全部 `dsh-era-harness/tools` 行（原先只替换第一处）。
+- 总览页 hero 在右栏纵向 flex 容器中被压缩到只剩 eyebrow 的问题：内容区子项禁止 `flex-shrink`。
+- 窄侧栏（容器宽 ≤560px）下右侧 186px 固定导航会挤扁内容：导航改为顶部横向滚动，并收紧内容边距。
+
+### Changed
+
+- **Client UI 重做与信息架构调整**：原「Era 指南」改名为 **「Era 工作台」**，右侧改为五个对等板块
+  （总览 / 上手指南 / 专属知识库 / 全局记忆 / 游戏更新）；新增共享 CSS（`ensureEraStyles`）与容器查询，
+  窄侧栏自动切为横向导航；专属知识库 / 全局记忆 / 游戏更新补齐步骤卡、适用边界、提示词模板与复制按钮；
+  新手引导弹窗、hero 起手区、输入区按钮、插件详情与启用引导条同步视觉更新；指南内功能导览与技能文案同步新名称。
+- 指南文章与功能导览文案同步为「Era 工作台」五板块，并修正不实描述：知识库/全局记忆没有可直接列表、
+  开关的表单；`era_memory` 只支持 `list` / `add` / `update` / `remove`，没有 `clear`。
+
+### Tests
+
+- `npm run typecheck`：0 错误。
+- `npm test`：**430 tests / 425 pass / 5 skipped / 0 fail / 93 suites**（跳过项为 2 条
+  `ERATW_GAMEDIR` 语料闸 + 3 条 Windows 符号链接权限用例）。
+- `npm run build`：成功，`lib/client.js` 35 modules / 227,820 bytes。
+- `npm pack --dry-run`：440 个文件。
+- 新增回归测试：主按钮配对使用 host 的 `--dsw-alias-button-primary-fill` /
+  `--dsw-alias-label-primary-foreground`；无 `document` 时 `ensureEraStyles()` 安全；
+  CSS 含窄侧栏 container query 与 `.era-workspace-content` 子项 `flex-shrink: 0`。
+- 隔离 Web（dsh `0.3.0-rc.2` + 独立 `DSH_HOME` + dev profile + 无头 Chrome）实测：首启五步主按钮可见、
+  hero 胶囊不挤压模式芯片、Era 工作台五板块、搜索「乱码」命中 9 条、文章详细解释预填 toast、
+  术语详情、知识库提示词卡、1440px 与 1024px（右栏 343px）布局，0 控制台错误。
 
 ## 0.2.0 - 2026-12-23
 
 > 本版本记录「引导与教程 + Client 插件 UI + 三项大工程（裁剪版）」以及发布前的系统性
 > 代码审查与缺陷修复。版本号已升至 `0.2.0`；tag、Release 与 npm 发布仍由维护者手动执行。
+> 注：本节描述 v0.2.0 初始交付时的「Era 指南」界面；后续 UI 重做将其改名为「Era 工作台」
+> 并调整为五板块，见顶部 Unreleased。
 
 ### Added
 

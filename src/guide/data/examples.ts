@@ -30,7 +30,7 @@ export const GUIDE_EXAMPLES: readonly ExamplePrompt[] = [
     id: 'explain-more',
     title: '详细解释（指南文章模板）',
     text: '请用更白话、一步一步地解释「{title}」，可以结合我当前工程举例；先不要修改任何文件。',
-    note: '指南页每篇文章的「详细解释」按钮用的就是这段模板。',
+    note: 'Era 工作台上手指南里每篇文章的「详细解释」按钮用的就是这段模板。',
   },
   {
     id: 'check-update',

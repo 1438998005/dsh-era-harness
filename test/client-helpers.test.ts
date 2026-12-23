@@ -17,6 +17,7 @@ import {
 } from '../src/client/onboardingState.ts'
 import { parseInline, parseMarkdown, stripMarkdown } from '../src/client/markdown.ts'
 import { appendDraftText, applyDraft, buildExplainPrompt, type InputActionsLike } from '../src/client/prefill.ts'
+import { color, ensureEraStyles } from '../src/client/styles.ts'
 import {
   GUIDE_STORAGE_KEY,
   isForcedOpen,
@@ -267,6 +268,26 @@ describe('markdown parser', () => {
       assert.ok(blocks.length > 0, article.id)
       assert.ok(stripMarkdown(article.body).length > 20, article.id)
     }
+  })
+})
+
+describe('client design tokens', () => {
+  test('primary button pairs host primary fill with primary foreground', () => {
+    assert.match(color.brand, /--dsw-alias-button-primary-fill/)
+    assert.match(color.brandText, /--dsw-alias-label-primary-foreground/)
+    assert.ok(!color.brandText.includes('--dsw-alias-label-on-color'), 'on-color is white in dark theme; should not be primary ink')
+    assert.match(color.brandHover, /--dsw-alias-button-primary-hover/)
+    assert.match(color.accent, /--dsw-alias-state-business-primary/)
+  })
+
+  test('ensureEraStyles is safe outside a browser document', async () => {
+    assert.equal(typeof (globalThis as { document?: unknown }).document, 'undefined')
+    assert.doesNotThrow(() => { ensureEraStyles() })
+    const source = await readFile(join(CLIENT_ROOT, 'styles.ts'), 'utf8')
+    assert.match(source, /data-variant="primary"\]\s*\{[^}]*background:\s*var\(--era-primary-bg\)/s)
+    assert.match(source, /color:\s*var\(--era-primary-fg\)/)
+    assert.match(source, /@container \(max-width: 560px\)/)
+    assert.match(source, /\.era-workspace-content > \* \{ flex-shrink: 0; \}/)
   })
 })
 

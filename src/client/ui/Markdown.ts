@@ -73,7 +73,7 @@ export function EraMarkdown(props: { text: string; style?: CSSProperties }): Rea
           style: {
             margin: '8px 0',
             padding: '4px 10px',
-            borderLeft: `3px solid ${color.brand}`,
+            borderLeft: `3px solid ${color.accent}`,
             background: color.bgLayer1,
             color: color.textSecondary,
             borderRadius: `0 ${radius.sm} ${radius.sm} 0`,

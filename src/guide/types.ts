@@ -4,7 +4,7 @@
  * Everything here is compiled twice from the same source:
  * - into the Host build (`lib/guide/**`) for the `era_guide` tool and the
  *   `era-guide` skill / `/era-help` command;
- * - into the browser Client bundle (`lib/client.js`) for the 「Era 指南」
+ * - into the browser Client bundle (`lib/client.js`) for the 「Era 工作台」
  *   right-sidebar page, onboarding and tour.
  *
  * Content policy: original summaries only, never copied tutorial text or
