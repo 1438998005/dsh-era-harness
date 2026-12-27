@@ -14,7 +14,7 @@ import { detectEol, encodeAs, encodeCp932 } from '../src/domain/encode.ts'
 import { EraEditRangeError, planLineEdit } from '../src/domain/edit-erb.ts'
 import { decodeErb, detectEncoding, countLines } from '../src/domain/encoding.ts'
 import { lineStarts, readTextFile, sliceTextLines } from '../src/domain/read-erb.ts'
-import { writeErbText } from '../src/domain/write-erb.ts'
+import { spliceCp932, writeErbText } from '../src/domain/write-erb.ts'
 import { buildEditDiff, assertFullyRead, formatDiff } from '../src/tools/edit.ts'
 
 /** A CP932 byte sequence: 口上 line plus a half-width kana and an ASCII tail. */
@@ -222,6 +222,60 @@ test('writeErbText refuses unencodable CP932 text and leaves the file untouched'
     )
     assert.deepEqual([...(await readFile(file))], [...CP932_SAMPLE])
     assert.equal((await stat(file)).isFile(), true)
+  } finally {
+    await rm(root, { recursive: true, force: true })
+  }
+})
+
+test('writeErbText keeps untouched CP932 lines byte-identical even with duplicate mappings', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'era-write-'))
+  const file = join(root, 'DUP.ERB')
+  try {
+    // 0x8790 is the NEC duplicate mapping of '≒'; our canonical encoder would
+    // normally emit 0x81E0. The untouched line must keep its original bytes.
+    const original = Buffer.concat([
+      Buffer.from([0x87, 0x90]), // ≒ (NEC duplicate form)
+      Buffer.from('\r\n'),
+      Buffer.from('@SAY old'),
+      Buffer.from('\r\n'),
+    ])
+    await writeFile(file, original)
+    const read = await readTextFile(file, { maxBytes: 1024 })
+    assert.equal(read.encoding, 'cp932')
+    const plan = planLineEdit(read.text, 2, 1, '@SAY new')
+    const outcome = await writeErbText(file, plan.text, read, { backupRoot: join(root, '.b'), expectedSha256: read.sha256 })
+    assert.equal(outcome.verified, true)
+    const after = await readFile(file)
+    assert.deepEqual([...after.subarray(0, 2)], [0x87, 0x90])
+    assert.match(after.toString('latin1'), /@SAY new/)
+    assert.equal(outcome.sha256.length, 64)
+  } finally {
+    await rm(root, { recursive: true, force: true })
+  }
+})
+
+test('spliceCp932 rebuilds changed lines while preserving untouched raw chunks', () => {
+  const original = Buffer.concat([Buffer.from([0x87, 0x90]), Buffer.from('\r\n'), Buffer.from('old\r\n')])
+  const rebuilt = spliceCp932(original, decodeErb(original).text, '≒\r\nnew\r\n')
+  assert.ok(rebuilt !== undefined)
+  assert.deepEqual([...rebuilt!.subarray(0, 2)], [0x87, 0x90])
+  assert.equal(rebuilt!.toString('latin1').endsWith('new\r\n'), true)
+  assert.equal(spliceCp932(original, 'not the same layout', 'x'), undefined)
+})
+
+test('writeErbText refuses a stale source and leaves the newer content intact', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'era-write-'))
+  const file = join(root, 'MAIN.ERB')
+  try {
+    await writeFile(file, CP932_SAMPLE)
+    const read = await readTextFile(file, { maxBytes: 1024 })
+    const external = Buffer.concat([CP932_SAMPLE, Buffer.from('@SAY external\r\n')])
+    await writeFile(file, external)
+    await assert.rejects(
+      writeErbText(file, `${read.text}@SAY mine\r\n`, read, { backupRoot: join(root, '.b'), expectedSha256: read.sha256 }),
+      (error: unknown) => error instanceof Error && /ERA_WRITE_STALE_SOURCE/.test(error.message),
+    )
+    assert.deepEqual([...(await readFile(file))], [...external])
   } finally {
     await rm(root, { recursive: true, force: true })
   }

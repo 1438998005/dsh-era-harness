@@ -17,6 +17,7 @@ import { isAbsolute } from 'node:path'
 import type { Config } from '../config.ts'
 import { buildSymbolIndex, lookup, referencesByFile, unresolvedReferences } from '../domain/symbols/index.ts'
 import type { SymbolDefinition, SymbolIndex } from '../domain/symbols/types.ts'
+import { describeBuiltin, findBuiltin } from '../domain/reference/builtins.ts'
 import { sessionWorkspace } from './game.ts'
 
 /** Default rows for `refs`. */
@@ -54,6 +55,9 @@ interface SymbolsReport {
   referenceCount: number
   formedCalls: number
   unresolvedCount: number
+  pluginDlls: number
+  pluginMethodCount: number
+  pluginDir: string
   /** Case-folded key that was looked up, for `find` and `refs`. */
   key: string
   /** True when a statement references the name but nothing defines it. */
@@ -146,6 +150,9 @@ function formatSymbols(report: SymbolsReport): string {
       `references: ${report.referenceCount} static · ${report.formedCalls} formed (CALLFORM-family, not resolvable)`,
     )
     lines.push(`unresolved statement references: ${report.unresolvedCount}`)
+    if (report.pluginDlls > 0) {
+      lines.push(`plugins: ${report.pluginDlls} DLL(s) in ${report.pluginDir}/ · ${report.pluginMethodCount} CALLSHARP method name(s) indexed`)
+    }
     for (const note of report.notes) lines.push(`note: ${note}`)
     return lines.join('\n')
   }
@@ -226,7 +233,8 @@ export function registerSymbolTools(ctx: Context, config: Config): void {
     name: 'era_symbols',
     description:
       'Query a project-wide ERB symbol index: where a function/label/macro is defined, who calls it, '
-      + 'and which CALL/JUMP/GOTO targets have no definition. Read this before renaming a function or '
+      + 'and which CALL/JUMP/GOTO/CALLSHARP targets have no definition (CALLSHARP is resolved against '
+      + 'plugin DLLs under Plugins/ or plugins/). Read this before renaming a function or '
       + 'before writing a helper that may already exist. Indexes .erb and .erh under ERB/ (or under the '
       + 'given root). The first call reads the whole tree; later calls re-read only changed files.',
     parameters: {
@@ -235,7 +243,7 @@ export function registerSymbolTools(ctx: Context, config: Config): void {
         enum: ['stats', 'find', 'refs', 'list', 'unresolved'],
         required: true,
         description: 'stats = index summary; find = definitions + per-file reference counts; '
-          + 'refs = reference sites; list = browse definitions; unresolved = dead CALL/JUMP/GOTO targets',
+          + 'refs = reference sites; list = browse definitions; unresolved = dead CALL/JUMP/GOTO/CALLSHARP targets',
       },
       name: { type: 'string', description: 'Symbol name for find/refs; case is ignored' },
       root: { type: 'string', description: 'Absolute project root; defaults to config.gameRoot, then the session workspace' },
@@ -264,6 +272,9 @@ export function registerSymbolTools(ctx: Context, config: Config): void {
           referenceCount: { type: 'number' },
           formedCalls: { type: 'number' },
           unresolvedCount: { type: 'number' },
+          pluginDlls: { type: 'number' },
+          pluginMethodCount: { type: 'number' },
+          pluginDir: { type: 'string' },
           key: { type: 'string' },
           missing: { type: 'boolean' },
           definitions: {
@@ -379,6 +390,9 @@ export function registerSymbolTools(ctx: Context, config: Config): void {
         referenceCount: counts.total,
         formedCalls: index.formedCalls,
         unresolvedCount: counts.unresolved,
+        pluginDlls: index.pluginDlls,
+        pluginMethodCount: index.pluginMethods.size,
+        pluginDir: index.pluginDir,
         key: '',
         missing: false,
         definitions: [],
@@ -400,7 +414,7 @@ export function registerSymbolTools(ctx: Context, config: Config): void {
         const rows = unresolvedReferences(index, Math.floor(limit))
         base.unresolved = rows
         base.unresolvedCount = counts.unresolved
-        if (counts.unresolved === 0) base.notes.push('no dead CALL/JUMP/GOTO target found')
+        if (counts.unresolved === 0) base.notes.push('no dead CALL/JUMP/GOTO/CALLSHARP target found')
         else if (counts.unresolved > rows.length) base.notes.push(`${counts.unresolved - rows.length} more not shown; raise limit`)
         return base
       }
@@ -436,10 +450,20 @@ export function registerSymbolTools(ctx: Context, config: Config): void {
       base.byFile = referencesByFile(result.references, MAX_BY_FILE)
 
       if (result.unresolved) {
-        base.notes.push('expression-only hits are not reported as missing: a built-in function has no ERB definition either')
+        base.notes.push(
+          'expression-only hits are not reported as missing: a built-in function has no ERB definition either;'
+          + ' CALLSHARP hits are checked against plugin DLL method names',
+        )
       }
       if (result.functions.length + result.labels.length === 0 && result.references.length > 0) {
-        base.notes.push('no user definition: every reference is an expression call, so the target is probably an engine built-in')
+        const builtin = findBuiltin(result.key)
+        if (index.pluginMethods.has(result.key)) {
+          base.notes.push(`no user definition: a plugin DLL in ${index.pluginDir}/ provides this CALLSHARP method`)
+        } else if (builtin !== undefined) {
+          base.notes.push(`no user definition: engine built-in (${describeBuiltin(builtin)}), not an ERB function`)
+        } else {
+          base.notes.push('no user definition: every reference is an expression call, so the target is probably an engine built-in')
+        }
       }
       if (result.references.length === 0 && base.definitionTotal === 0) {
         base.notes.push('nothing in the index mentions this name')

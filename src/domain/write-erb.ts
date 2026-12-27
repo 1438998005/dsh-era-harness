@@ -18,7 +18,7 @@ import { copyFile, lstat, mkdir, open, readdir, readFile, rename, rm, stat } fro
 import { homedir } from 'node:os'
 import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:path'
 import type { ErbEncoding } from './encoding.ts'
-import { encodeAs, ERA_WRITE_ERROR_CODES } from './encode.ts'
+import { encodeAs, encodeCp932, ERA_WRITE_ERROR_CODES } from './encode.ts'
 import { isInsideRoot } from './path.ts'
 import { EraFileError } from './read-erb.ts'
 
@@ -44,6 +44,10 @@ export interface WriteOutcome {
   bytes: number
   /** True when the file already held exactly these bytes and was left alone. */
   unchanged: boolean
+  /** SHA-256 of the bytes now on disk (verified by read-back). */
+  sha256: string
+  /** True when the bytes on disk were read back and matched what was written. */
+  verified: boolean
 }
 
 /** Options for {@link writeErbText}. */
@@ -52,6 +56,12 @@ export interface WriteOptions {
   backupRoot?: string
   /** Caller cancellation. */
   signal?: AbortSignal
+  /**
+   * SHA-256 of the source bytes the caller read and planned against. When set,
+   * the write is refused if the file changed in the meantime (stale-source
+   * guard). Omit for callers that intentionally replace a file wholesale.
+   */
+  expectedSha256?: string
 }
 
 /** One backup file on disk. */
@@ -74,6 +84,10 @@ export interface RestoreOutcome {
   backupOfCurrent: string | null
   /** Bytes written to the target. */
   bytes: number
+  /** SHA-256 of the restored bytes (verified by read-back). */
+  sha256: string
+  /** True when the bytes on disk were read back and matched the backup. */
+  verified: boolean
 }
 
 /**
@@ -103,6 +117,106 @@ async function assertRegularTarget(target: string): Promise<void> {
     if (code === 'ENOENT') return
     throw new EraFileError(`Cannot inspect ${target}: ${String(code ?? error)}`, 'ERA_WRITE_FAILED', { cause: error })
   }
+}
+
+/** Lower-case hex SHA-256 of one byte buffer. */
+function sha256Hex(bytes: Uint8Array): string {
+  return createHash('sha256').update(bytes).digest('hex')
+}
+
+/**
+ * Split decoded text into line chunks that keep their own terminators.
+ * @param text - decoded text.
+ * @returns chunks covering the whole text.
+ */
+function splitTextChunks(text: string): string[] {
+  const chunks: string[] = []
+  let start = 0
+  for (let index = 0; index < text.length; index += 1) {
+    const code = text.charCodeAt(index)
+    if (code === 0x0a) {
+      chunks.push(text.slice(start, index + 1))
+      start = index + 1
+    } else if (code === 0x0d) {
+      if (text.charCodeAt(index + 1) === 0x0a) index += 1
+      chunks.push(text.slice(start, index + 1))
+      start = index + 1
+    }
+  }
+  if (start < text.length) chunks.push(text.slice(start))
+  return chunks
+}
+
+/**
+ * Split raw CP932 bytes into line chunks. In Shift_JIS a 0x0A / 0x0D byte can
+ * never be a lead or trail byte, so splitting raw bytes on line breaks is safe
+ * and yields exactly the chunks the decoded text has.
+ * @param bytes - raw file bytes.
+ * @returns byte chunks covering the whole buffer.
+ */
+function splitByteChunks(bytes: Buffer): Buffer[] {
+  const chunks: Buffer[] = []
+  let start = 0
+  for (let index = 0; index < bytes.length; index += 1) {
+    const byte = bytes[index]
+    if (byte === 0x0a) {
+      chunks.push(bytes.subarray(start, index + 1))
+      start = index + 1
+    } else if (byte === 0x0d) {
+      if (bytes[index + 1] === 0x0a) index += 1
+      chunks.push(bytes.subarray(start, index + 1))
+      start = index + 1
+    }
+  }
+  if (start < bytes.length) chunks.push(bytes.subarray(start))
+  return chunks
+}
+
+/**
+ * Rebuild a CP932 file from its original raw bytes, encoding only the lines
+ * that actually changed.
+ *
+ * CP932 has duplicate byte mappings (e.g. `≒` is both 81E0 and 8790). A full
+ * decode -> encode round trip maps every occurrence to one canonical form and
+ * silently rewrites untouched lines. Splitting on line breaks lets unchanged
+ * lines keep their exact original bytes, including NEC/IBM duplicate forms.
+ *
+ * @param original - current raw bytes of the file.
+ * @param oldText - decoded current text.
+ * @param newText - desired text.
+ * @returns the rebuilt bytes, or undefined when the line layout cannot be
+ *   mapped safely (caller must fail closed rather than drift bytes).
+ */
+export function spliceCp932(original: Buffer, oldText: string, newText: string): Buffer | undefined {
+  const oldChunks = splitTextChunks(oldText)
+  const newChunks = splitTextChunks(newText)
+  const rawChunks = splitByteChunks(original)
+  if (rawChunks.length !== oldChunks.length) return undefined
+  const decoder = new TextDecoder('shift_jis')
+  for (let index = 0; index < rawChunks.length; index += 1) {
+    if (decoder.decode(rawChunks[index]!) !== oldChunks[index]) return undefined
+  }
+
+  const minLength = Math.min(oldChunks.length, newChunks.length)
+  let prefix = 0
+  while (prefix < minLength && oldChunks[prefix] === newChunks[prefix]) prefix += 1
+  let suffix = 0
+  while (
+    suffix < minLength - prefix
+    && oldChunks[oldChunks.length - 1 - suffix] === newChunks[newChunks.length - 1 - suffix]
+  ) {
+    suffix += 1
+  }
+
+  const middleText = newChunks.slice(prefix, newChunks.length - suffix).join('')
+  const encoded = encodeCp932(middleText)
+  if (encoded.unmapped.length > 0) return undefined
+
+  const parts: Buffer[] = []
+  for (let index = 0; index < prefix; index += 1) parts.push(rawChunks[index]!)
+  if (encoded.bytes.length > 0) parts.push(encoded.bytes)
+  for (let index = oldChunks.length - suffix; index < oldChunks.length; index += 1) parts.push(rawChunks[index]!)
+  return Buffer.concat(parts)
 }
 
 /**
@@ -272,7 +386,45 @@ export async function restoreErbBackup(
     const code = (error as NodeJS.ErrnoException).code ?? 'unknown'
     throw new EraFileError(`Cannot restore ${target}: ${String(code)}`, 'ERA_WRITE_FAILED', { cause: error })
   }
-  return { restoredFrom: source, backupOfCurrent, bytes: bytes.byteLength }
+
+  // Read back before declaring success. If the bytes on disk do not match the
+  // backup, roll back to the safety copy taken above (or remove a newly
+  // created target) so a failed restore never leaves a corrupted file behind.
+  let readBack: Buffer | undefined
+  try {
+    readBack = await readFile(target)
+  } catch {
+    readBack = undefined
+  }
+  if (readBack === undefined || !readBack.equals(bytes)) {
+    let rolledBack = false
+    try {
+      if (backupOfCurrent !== null) {
+        const original = await readFile(backupOfCurrent)
+        const rollbackTemp = join(dirname(target), `.${basename(target)}.${process.pid}.${randomBytes(4).toString('hex')}.era-rollback`)
+        await writeTempFileSync(rollbackTemp, original, options.signal)
+        await rename(rollbackTemp, target)
+        rolledBack = true
+      } else {
+        await rm(target, { force: true })
+        rolledBack = true
+      }
+    } catch {
+      // Best-effort rollback; the error below still reports the failed verification.
+    }
+    throw new EraFileError(
+      `Read-back verification failed after restoring ${target}`
+        + (rolledBack ? '; the previous state was restored' : '; rollback also failed, inspect the file manually'),
+      ERA_WRITE_ERROR_CODES.VERIFY_FAILED,
+    )
+  }
+  return {
+    restoredFrom: source,
+    backupOfCurrent,
+    bytes: bytes.byteLength,
+    sha256: sha256Hex(bytes),
+    verified: true,
+  }
 }
 
 /**
@@ -300,15 +452,55 @@ export async function writeErbText(
 
   await assertRegularTarget(target)
 
-  // A no-op edit should not spray backups or touch timestamps: compare first.
+  // Read the current bytes once: they are needed for the unchanged check, the
+  // stale-source guard, and CP932 byte-preserving splicing.
+  let current: Buffer | undefined
   try {
-    const current = await stat(target)
-    if (current.size === bytes.byteLength) {
-      const existing = await readFile(target)
-      if (existing.equals(bytes)) return { backupPath: null, bytes: current.size, unchanged: true }
+    current = await readFile(target)
+  } catch (error) {
+    const code = (error as NodeJS.ErrnoException).code
+    if (code !== 'ENOENT') {
+      throw new EraFileError(`Cannot read ${target} before writing: ${String(code ?? error)}`, 'ERA_WRITE_FAILED', { cause: error })
     }
-  } catch {
-    // Target missing or unreadable: fall through to the normal write path.
+  }
+
+  if (options.expectedSha256 !== undefined) {
+    if (current === undefined || sha256Hex(current) !== options.expectedSha256) {
+      throw new EraFileError(
+        `Source changed since it was read: ${target}; read the file again before editing`,
+        ERA_WRITE_ERROR_CODES.STALE_SOURCE,
+      )
+    }
+  }
+
+  if (current !== undefined && current.equals(bytes)) {
+    return { backupPath: null, bytes: current.byteLength, unchanged: true, sha256: sha256Hex(current), verified: true }
+  }
+
+  // CP932 has duplicate mappings. If the file's existing bytes do not survive a
+  // full decode -> encode round trip, preserve untouched lines byte-for-byte by
+  // splicing raw line chunks and encoding only the changed middle.
+  if (facts.encoding === 'cp932' && current !== undefined) {
+    const oldText = new TextDecoder('shift_jis').decode(current)
+    let oldRoundTrip: Buffer | undefined
+    try {
+      oldRoundTrip = encodeAs(oldText, 'cp932', false)
+    } catch {
+      oldRoundTrip = undefined
+    }
+    if (oldRoundTrip === undefined || !oldRoundTrip.equals(current)) {
+      const spliced = spliceCp932(current, oldText, text)
+      if (spliced === undefined) {
+        throw new EraFileError(
+          `Cannot preserve the original CP932 bytes of untouched lines in ${target}`,
+          ERA_WRITE_ERROR_CODES.ENCODING_DRIFT,
+        )
+      }
+      bytes = spliced
+      if (current.equals(bytes)) {
+        return { backupPath: null, bytes: current.byteLength, unchanged: true, sha256: sha256Hex(current), verified: true }
+      }
+    }
   }
 
   let backupPath: string | null
@@ -328,5 +520,43 @@ export async function writeErbText(
     const code = (error as NodeJS.ErrnoException).code ?? 'unknown'
     throw new EraFileError(`Cannot write ${target}: ${String(code)}`, 'ERA_WRITE_FAILED', { cause: error })
   }
-  return { backupPath, bytes: bytes.byteLength, unchanged: false }
+
+  // Verify the bytes that actually landed on disk. On mismatch roll back to the
+  // backup (or remove a newly created target) and fail loudly.
+  let readBack: Buffer | undefined
+  try {
+    readBack = await readFile(target)
+  } catch {
+    readBack = undefined
+  }
+  if (readBack === undefined || !readBack.equals(bytes)) {
+    let rolledBack = false
+    try {
+      if (backupPath !== null) {
+        const original = await readFile(backupPath)
+        const rollbackTemp = join(dirname(target), `.${basename(target)}.${process.pid}.${randomBytes(4).toString('hex')}.era-rollback`)
+        await writeTempFileSync(rollbackTemp, original, options.signal)
+        await rename(rollbackTemp, target)
+        rolledBack = true
+      } else {
+        await rm(target, { force: true })
+        rolledBack = true
+      }
+    } catch {
+      // Best-effort rollback; the verification error below still surfaces.
+    }
+    throw new EraFileError(
+      `Read-back verification failed after writing ${target}`
+        + (rolledBack ? '; the previous state was restored' : '; rollback also failed, inspect the file manually'),
+      ERA_WRITE_ERROR_CODES.VERIFY_FAILED,
+    )
+  }
+
+  return {
+    backupPath,
+    bytes: bytes.byteLength,
+    unchanged: false,
+    sha256: sha256Hex(bytes),
+    verified: true,
+  }
 }

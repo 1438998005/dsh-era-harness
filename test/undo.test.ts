@@ -65,6 +65,8 @@ describe('listBackups and restoreErbBackup', () => {
       const outcome = await restoreErbBackup(file, latest.path, { backupRoot })
       assert.deepEqual([...(await readFile(file))], [...CP932_B])
       assert.equal(outcome.bytes, CP932_B.byteLength)
+      assert.equal(outcome.verified, true)
+      assert.equal(outcome.sha256.length, 64)
       assert.ok(outcome.backupOfCurrent !== null)
       assert.deepEqual([...(await readFile(outcome.backupOfCurrent))], [...CP932_C])
 

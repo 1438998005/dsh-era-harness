@@ -17,6 +17,7 @@ import { readdir, stat } from 'node:fs/promises'
 import { join, relative, resolve, sep } from 'node:path'
 import { readTextFile } from '../read-erb.ts'
 import { extractFileSymbols } from './extract.ts'
+import { scanPlugins } from './plugins.ts'
 import type { FileSymbols, SymbolDefinition, SymbolIndex, SymbolLookup, SymbolReference } from './types.ts'
 
 /** Byte cap for one file during indexing; larger files are skipped, not truncated. */
@@ -197,6 +198,8 @@ export async function buildSymbolIndex(root: string, options: BuildOptions = {})
     }
   }
 
+  const pluginScan = await scanPlugins(rootAbs)
+
   return {
     root: rootAbs,
     builtAt: new Date().toISOString(),
@@ -214,6 +217,9 @@ export async function buildSymbolIndex(root: string, options: BuildOptions = {})
     labelRefs,
     formedCalls,
     issues,
+    pluginDir: pluginScan.dir,
+    pluginDlls: pluginScan.dllCount,
+    pluginMethods: pluginScan.methods,
   }
 }
 
@@ -247,9 +253,12 @@ export function lookup(index: SymbolIndex, name: string): SymbolLookup {
   references.sort((a, b) => (a.file === b.file ? a.line - b.line : a.file < b.file ? -1 : 1))
 
   // A built-in expression function has no ERB definition either, so only a
-  // statement reference proves the symbol is genuinely missing.
+  // statement reference proves the symbol is genuinely missing. `CALLSHARP`
+  // targets are provided by plugin DLLs, not by @functions.
+  const pluginResolved = index.pluginMethods?.has(key) ?? false
   const unresolved = functions.length === 0 && labels.length === 0
-    && references.some(reference => reference.kind !== 'expression')
+    && references.some(reference => reference.kind !== 'expression'
+      && !(reference.kind === 'sharp' && pluginResolved))
 
   return { name, key, functions, labels, macros, references, unresolved }
 }
@@ -259,7 +268,8 @@ export function lookup(index: SymbolIndex, name: string): SymbolLookup {
  *
  * Expression-only names are excluded: `ABS(`, `GROUPMATCH(` and friends are
  * engine built-ins with no ERB definition, and reporting them would bury the
- * handful of real dead calls under thousands of false positives.
+ * handful of real dead calls under thousands of false positives. `CALLSHARP`
+ * names covered by a method candidate from `Plugins/*.dll` are excluded too.
  *
  * @param index - a built index.
  * @param limit - how many rows to return.
@@ -269,8 +279,10 @@ export function unresolvedReferences(index: SymbolIndex, limit: number): Unresol
   const rows: UnresolvedReference[] = []
   for (const [key, references] of index.functionRefs) {
     if (index.functions.has(key)) continue
+    const pluginResolved = index.pluginMethods?.has(key) ?? false
     for (const reference of references) {
       if (reference.kind === 'expression') continue
+      if (reference.kind === 'sharp' && pluginResolved) continue
       rows.push({ name: key, via: reference.via, file: reference.file, line: reference.line })
     }
   }

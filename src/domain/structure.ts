@@ -16,6 +16,12 @@
  * counters. Brackets are skipped inside raw print text for the same reason:
  * `#PRINTL` picture characters are not syntax.
  *
+ * Counters cannot see a balanced-but-crossed nesting (`IF`, `FOR`, `ENDIF`,
+ * `NEXT`). A stack pass reports those pairing errors as `mismatches`, plus a
+ * stray closer and an opener left open at the next `@function` or EOF — the
+ * same cases the engine reports as missing/extra block keywords. On the eraTW
+ * corpus (4,752 `.erb`/`.erh` files, 2026-12-26) this pass reports 0 problems.
+ *
  * @module dsh-era-harness/domain/structure
  */
 
@@ -32,6 +38,12 @@ const BLOCK_PAIRS: readonly { open: string; close: string; label: string }[] = [
   { open: 'REPEAT', close: 'REND', label: 'REPEAT/REND' },
   { open: 'TRYCATCH', close: 'ENDTRYCATCH', label: 'TRYCATCH/ENDTRYCATCH' },
 ]
+
+/** Opener lookup by keyword. */
+const BLOCK_OPENERS = new Map(BLOCK_PAIRS.map(pair => [pair.open, pair]))
+
+/** Closer lookup by keyword. */
+const BLOCK_CLOSERS = new Map(BLOCK_PAIRS.map(pair => [pair.close, pair]))
 
 /**
  * Bracket pairs counted outside strings and comments.
@@ -92,12 +104,37 @@ export interface StructureReport {
   brackets: Record<string, number>
   /** `{}` continuation problems found while reading logical lines. */
   issues: LogicalIssue[]
+  /** Blocks that do not nest properly (wrong closer, stray closer, unclosed at `@`/EOF). */
+  mismatches: BlockMismatch[]
+}
+
+/**
+ * One block pairing problem.
+ *
+ * Counters alone cannot see a balanced-but-crossed pair (`IF`, `FOR`, `ENDIF`,
+ * `NEXT`): every label nets to zero while the engine rejects the nesting.
+ */
+export interface BlockMismatch {
+  /** `mismatch` = wrong closer; `stray` = closer with no opener; `unclosed` = opener left open at `@` / EOF. */
+  kind: 'mismatch' | 'stray' | 'unclosed'
+  /** Line of the closer (mismatch/stray) or of the opener (unclosed). */
+  line: number
+  /** Opening keyword, when there is one. */
+  open?: string
+  /** Closing keyword actually found, when there is one. */
+  found?: string
+  /** Closing keyword the opener needs, when there is an opener. */
+  expected?: string
+  /** Pair label such as `IF/ENDIF`. */
+  label: string
+  /** Chinese sentence shown to the model. */
+  message: string
 }
 
 /** A warning about an edit that made structure worse. */
 export interface StructureWarning {
   /** Stable kind, useful for tests and future rendering. */
-  kind: 'block' | 'bracket' | 'logical'
+  kind: 'block' | 'bracket' | 'logical' | 'pair'
   /** Human label such as `IF/ENDIF`. */
   label: string
   /** Imbalance (or problem count) before the edit. */
@@ -191,13 +228,65 @@ export function analyzeStructure(text: string, options: StructureOptions = {}): 
   for (const pair of BLOCK_PAIRS) blocks[pair.label] = 0
   const brackets: Record<string, number> = {}
   for (const pair of BRACKET_PAIRS) brackets[pair.label] = 0
+  const mismatches: BlockMismatch[] = []
+  const stack: { pair: (typeof BLOCK_PAIRS)[number]; line: number }[] = []
+  const flushUnclosed = (): void => {
+    for (const open of stack) {
+      mismatches.push({
+        kind: 'unclosed',
+        line: open.line,
+        open: open.pair.open,
+        expected: open.pair.close,
+        label: open.pair.label,
+        message: `第 ${open.line} 行的 ${open.pair.open} 未闭合：缺少 ${open.pair.close}`,
+      })
+    }
+    stack.length = 0
+  }
 
   for (const line of scan.lines) {
+    if (line.kind === 'function-label') {
+      // The engine parses each function body on its own: a block cannot span two @functions.
+      flushUnclosed()
+      continue
+    }
     const token = line.kind === 'code' ? statementToken(line.content) : undefined
     if (token !== undefined) {
       for (const pair of BLOCK_PAIRS) {
         if (token === pair.open) blocks[pair.label] = (blocks[pair.label] ?? 0) + 1
         else if (token === pair.close) blocks[pair.label] = (blocks[pair.label] ?? 0) - 1
+      }
+      const opener = BLOCK_OPENERS.get(token)
+      if (opener !== undefined) {
+        stack.push({ pair: opener, line: line.startLine })
+      } else {
+        const closer = BLOCK_CLOSERS.get(token)
+        if (closer !== undefined) {
+          const top = stack[stack.length - 1]
+          if (top === undefined) {
+            mismatches.push({
+              kind: 'stray',
+              line: line.startLine,
+              found: token,
+              expected: closer.open,
+              label: closer.label,
+              message: `第 ${line.startLine} 行的 ${token} 没有对应的 ${closer.open}`,
+            })
+          } else if (top.pair.close === token) {
+            stack.pop()
+          } else {
+            mismatches.push({
+              kind: 'mismatch',
+              line: line.startLine,
+              open: top.pair.open,
+              found: token,
+              expected: top.pair.close,
+              label: top.pair.label,
+              message: `第 ${line.startLine} 行的 ${token} 与第 ${top.line} 行的 ${top.pair.open} 不配对：${top.pair.open} 需要 ${top.pair.close}`,
+            })
+            stack.pop()
+          }
+        }
       }
       // Raw print text carries picture characters, not syntax.
       if (isRawTextStatement(token)) continue
@@ -212,7 +301,8 @@ export function analyzeStructure(text: string, options: StructureOptions = {}): 
       }
     }
   }
-  return { blocks, brackets, issues: scan.issues }
+  flushUnclosed()
+  return { blocks, brackets, issues: scan.issues, mismatches }
 }
 
 /**
@@ -223,6 +313,29 @@ export function analyzeStructure(text: string, options: StructureOptions = {}): 
 function countIssues(issues: readonly LogicalIssue[]): Record<string, number> {
   const counts: Record<string, number> = {}
   for (const issue of issues) counts[issue.kind] = (counts[issue.kind] ?? 0) + 1
+  return counts
+}
+
+/**
+ * Signature of a pairing problem that survives line shifts.
+ * @param mismatch - one pairing problem.
+ * @returns key grouping problems of the same shape.
+ */
+function mismatchSignature(mismatch: BlockMismatch): string {
+  return `${mismatch.kind}:${mismatch.open ?? '-'}:${mismatch.found ?? '-'}:${mismatch.label}`
+}
+
+/**
+ * Count pairing problems per signature.
+ * @param mismatches - problems from one scan.
+ * @returns counts keyed by {@link mismatchSignature}.
+ */
+function countMismatches(mismatches: readonly BlockMismatch[]): Record<string, number> {
+  const counts: Record<string, number> = {}
+  for (const mismatch of mismatches) {
+    const signature = mismatchSignature(mismatch)
+    counts[signature] = (counts[signature] ?? 0) + 1
+  }
   return counts
 }
 
@@ -285,6 +398,26 @@ export function structureWarnings(before: string, after: string, options: Struct
       before: oldValue,
       after: newValue,
       message: `${reported?.message ?? ISSUE_LABELS[issueKind]}（编辑前 ${oldValue} 处，编辑后 ${newValue} 处）`,
+    })
+  }
+
+  // Pairing problems the counters cannot see (a balanced-but-crossed IF/FOR/ENDIF/NEXT).
+  // A label whose counter already warned is skipped so one missing ENDIF yields one warning.
+  const blockWarnedLabels = new Set(warnings.filter(warning => warning.kind === 'block').map(warning => warning.label))
+  const oldMismatchCounts = countMismatches(oldReport.mismatches)
+  const newMismatchCounts = countMismatches(newReport.mismatches)
+  for (const [signature, newValue] of Object.entries(newMismatchCounts)) {
+    const oldValue = oldMismatchCounts[signature] ?? 0
+    if (newValue <= oldValue) continue
+    const sameSignature = newReport.mismatches.filter(mismatch => mismatchSignature(mismatch) === signature)
+    const reported = sameSignature[Math.min(oldValue, sameSignature.length - 1)] ?? sameSignature[0]
+    if (reported === undefined || blockWarnedLabels.has(reported.label)) continue
+    warnings.push({
+      kind: 'pair',
+      label: reported.label,
+      before: oldValue,
+      after: newValue,
+      message: `${reported.message}（编辑前 ${oldValue} 处，编辑后 ${newValue} 处）`,
     })
   }
 

@@ -16,6 +16,9 @@ import type { ErbEncoding } from './encoding.ts'
 export const ERA_WRITE_ERROR_CODES = {
   UNSUPPORTED_ENCODING: 'ERA_WRITE_UNSUPPORTED_ENCODING',
   UNMAPPED_CHAR: 'ERA_WRITE_UNMAPPED_CHAR',
+  STALE_SOURCE: 'ERA_WRITE_STALE_SOURCE',
+  ENCODING_DRIFT: 'ERA_WRITE_ENCODING_DRIFT',
+  VERIFY_FAILED: 'ERA_WRITE_VERIFY_FAILED',
 } as const
 
 /** Line-ending styles a decoded text can carry. */

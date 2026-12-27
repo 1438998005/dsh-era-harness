@@ -51,6 +51,8 @@ export type ReferenceKind =
   | 'call'
   /** `JUMP` / `TRYJUMP` / `TRYCCJUMP` — replaces the frame instead of pushing. */
   | 'jump'
+  /** `CALLSHARP` — dispatches to a C# plugin method from `Plugins/*.dll`, not an ERB function. */
+  | 'sharp'
   /** `GOTO` / `TRYGOTO` — targets a `$label` inside the current function. */
   | 'goto'
   /** `NAME(...)` in expression position — only `#FUNCTION`/`#FUNCTIONS` targets. */
@@ -126,6 +128,12 @@ export interface SymbolIndex {
   formedCalls: number
   /** `{}` continuation problems across the tree; the edit tool reports them per file. */
   issues: number
+  /** Plugin directory name under the root (`Plugins` / `plugins`); empty when absent. */
+  pluginDir: string
+  /** Plugin DLLs carrying the `PluginManifest` metadata token. */
+  pluginDlls: number
+  /** Candidate plugin method names (ASCII uppercase) that `CALLSHARP` may target. */
+  pluginMethods: Set<string>
 }
 
 /** Result of resolving one name against the index. */
@@ -140,9 +148,10 @@ export interface SymbolLookup {
   /** All references to any of the definitions above. */
   references: SymbolReference[]
   /**
-   * True when a `CALL`/`JUMP`/`GOTO` names this symbol but nothing defines it.
-   * Expression-only hits are not enough: a built-in function has no ERB
-   * definition either.
+   * True when a statement-level `CALL`/`JUMP`/`GOTO`/`CALLSHARP` names this
+   * symbol but nothing defines it (`CALLSHARP` is resolved against plugin DLL
+   * method names). Expression-only hits are not enough: a built-in function has
+   * no ERB definition either.
    */
   unresolved: boolean
 }

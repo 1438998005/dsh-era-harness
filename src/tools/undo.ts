@@ -98,6 +98,8 @@ export function registerUndoTools(ctx: Context, config: Config): void {
           restoredFrom: { type: 'string' },
           backupOfCurrent: { type: 'json' },
           bytes: { type: 'number' },
+          sha256: { type: 'string' },
+          verified: { type: 'boolean' },
           identity: { type: 'string' },
           scope: { type: 'string' },
           approval: { type: 'string' },
@@ -111,6 +113,9 @@ export function registerUndoTools(ctx: Context, config: Config): void {
         lines.push(value.backupOfCurrent === null || value.backupOfCurrent === undefined
           ? 'current file did not exist before restore; no safety backup was needed'
           : `safety backup of the pre-restore file: ${String(value.backupOfCurrent)}`)
+        if (value.verified === true && value.sha256 !== undefined) {
+          lines.push(`verified: sha256 ${value.sha256.slice(0, 12)}… (read back from disk)`)
+        }
         lines.push('', `identity: ${value.identity ?? ''} → ${value.scope ?? ''}`)
         if (value.approval === 'satisfied-before-write') {
           lines.push('approval: satisfied before this body ran (cross-identity or approval policy was in effect)')
@@ -146,6 +151,8 @@ export function registerUndoTools(ctx: Context, config: Config): void {
         restoredFrom: outcome.restoredFrom,
         backupOfCurrent: outcome.backupOfCurrent,
         bytes: outcome.bytes,
+        sha256: outcome.sha256,
+        verified: outcome.verified,
         identity: config.identity,
         scope,
         approval: crossScope || config.requireWriteApproval ? 'satisfied-before-write' : 'not-required',

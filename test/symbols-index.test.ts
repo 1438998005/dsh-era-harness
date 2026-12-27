@@ -197,3 +197,84 @@ describe('symbol cache', () => {
     })
   })
 })
+
+describe('CALLSHARP plugin methods', () => {
+  /**
+   * Write raw bytes (a fake assembly with metadata strings) under the project.
+   * @param path - absolute target.
+   * @param text - latin1 text whose bytes become the file.
+   */
+  async function writeBytes(path: string, text: string): Promise<void> {
+    await mkdir(dirname(path), { recursive: true })
+    await writeFile(path, Buffer.from(text, 'latin1'))
+  }
+
+  test('resolves CALLSHARP against a method name in plugins/*.dll', async () => {
+    await withProject(async root => {
+      await write(join(root, 'ERB', 'A.ERB'), '@A\n\tCALLSHARP CHAT("hi")\n')
+      await writeBytes(
+        join(root, 'plugins', 'Demo.dll'),
+        'MZ\0\0PluginManifest\0ChatMethod\0JsonEncodeMethod\0',
+      )
+      const index = await buildSymbolIndex(root)
+      assert.equal(index.pluginDir, 'plugins')
+      assert.equal(index.pluginDlls, 1)
+      assert.equal(index.pluginMethods.has('CHAT'), true)
+      assert.equal(index.pluginMethods.has('JSONENCODE'), true)
+      assert.equal(lookup(index, 'CHAT').unresolved, false)
+      assert.deepEqual(unresolvedReferences(index, 10), [])
+    })
+  })
+
+  test('resolves a plugin-prefixed method such as AIKEYSEAL', async () => {
+    await withProject(async root => {
+      await write(join(root, 'ERB', 'A.ERB'), '@A\n\tCALLSHARP AIKEYSEAL("k")\n\tCALLSHARP AIDEFAULTCONFIG()\n')
+      await writeBytes(
+        join(root, 'Plugins', 'AiKeyProtect.dll'),
+        'MZ\0PluginManifest\0AiKeyProtect\0SealMethod\0DefaultConfigMethod\0',
+      )
+      const index = await buildSymbolIndex(root)
+      assert.equal(index.pluginDir, 'Plugins')
+      assert.equal(index.pluginMethods.has('AIKEYSEAL'), true)
+      assert.equal(index.pluginMethods.has('AIDEFAULTCONFIG'), true)
+      assert.deepEqual(unresolvedReferences(index, 10), [])
+    })
+  })
+
+  test('keeps a CALLSHARP target unresolved when no plugin provides it', async () => {
+    await withProject(async root => {
+      await write(join(root, 'ERB', 'A.ERB'), '@A\n\tCALLSHARP CHAT("hi")\n\tCALLSHARP NOPE()\n')
+      await writeBytes(join(root, 'Plugins', 'Demo.dll'), 'MZ\0PluginManifest\0ChatMethod\0')
+      const index = await buildSymbolIndex(root)
+      assert.equal(lookup(index, 'CHAT').unresolved, false)
+      assert.equal(lookup(index, 'NOPE').unresolved, true)
+      assert.deepEqual(unresolvedReferences(index, 10), [
+        { name: 'NOPE', via: 'CALLSHARP', file: 'ERB/A.ERB', line: 3 },
+      ])
+    })
+  })
+
+  test('reports CALLSHARP as unresolved when the project has no plugin directory', async () => {
+    await withProject(async root => {
+      await write(join(root, 'ERB', 'A.ERB'), '@A\n\tCALLSHARP CHAT("hi")\n')
+      const index = await buildSymbolIndex(root)
+      assert.equal(index.pluginDir, '')
+      assert.equal(index.pluginDlls, 0)
+      assert.equal(lookup(index, 'CHAT').unresolved, true)
+      assert.deepEqual(unresolvedReferences(index, 10), [
+        { name: 'CHAT', via: 'CALLSHARP', file: 'ERB/A.ERB', line: 2 },
+      ])
+    })
+  })
+
+  test('ignores assemblies without the PluginManifest token', async () => {
+    await withProject(async root => {
+      await write(join(root, 'ERB', 'A.ERB'), '@A\n\tCALLSHARP CHAT("hi")\n')
+      await writeBytes(join(root, 'plugins', 'Helper.dll'), 'MZ\0ChatMethod\0SomeUtilityMethod\0')
+      const index = await buildSymbolIndex(root)
+      assert.equal(index.pluginDlls, 0)
+      assert.equal(index.pluginMethods.size, 0)
+      assert.equal(lookup(index, 'CHAT').unresolved, true)
+    })
+  })
+})

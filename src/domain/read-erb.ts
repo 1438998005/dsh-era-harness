@@ -9,6 +9,7 @@
  * @module dsh-era-harness/domain/read-erb
  */
 
+import { createHash } from 'node:crypto'
 import { open, stat } from 'node:fs/promises'
 import { HarnessError } from '@deepseek-ai/dsh-llm'
 import { countLines, decodeErb, detectEncodingPrefix, trimTrailingUtf8Fragment } from './encoding.ts'
@@ -109,6 +110,8 @@ export interface TextReadResult {
   bom: boolean
   /** Size of the whole file in bytes. */
   bytes: number
+  /** SHA-256 of the bytes actually read (the whole file when not truncated). */
+  sha256: string
   /** Whether `maxBytes` cut the text short. */
   truncated: boolean
   /**
@@ -183,6 +186,7 @@ export async function readTextFile(path: string, options: ReadTextOptions): Prom
   }
 
   const truncated = size > cap
+  const sha256 = createHash('sha256').update(raw).digest('hex')
   const { body, confidence, detected } = safeTruncatedPrefix(raw, truncated)
   const decoded = decodeErb(body)
 
@@ -192,6 +196,7 @@ export async function readTextFile(path: string, options: ReadTextOptions): Prom
     encoding: detected.encoding,
     bom: detected.bomLength > 0,
     bytes: size,
+    sha256,
     truncated,
     encodingConfidence: confidence,
   }

@@ -130,6 +130,15 @@ describe('extractFileSymbols — references', () => {
     assert.deepEqual(targets(symbols, 'call'), [])
   })
 
+  test('records CALLSHARP as a sharp reference, not a call', () => {
+    const symbols = extract('@A\n\tCALLSHARP CHAT("hi", HELPER(1))\n')
+    assert.deepEqual(targets(symbols, 'sharp'), ['CHAT'])
+    assert.deepEqual(targets(symbols, 'call'), [])
+    assert.equal(symbols.references.find(reference => reference.kind === 'sharp')?.via, 'CALLSHARP')
+    // The argument list is still an expression: HELPER(1) is recorded as a call candidate.
+    assert.deepEqual(targets(symbols, 'expression'), ['HELPER'])
+  })
+
   test('ignores text inside a raw print statement', () => {
     const symbols = extract('@A\n\tPRINTL B(1)\n\tPRINTFORML C(2)\n')
     assert.deepEqual(targets(symbols, 'expression'), [])

@@ -30,6 +30,14 @@
 3. **未闭合的 `[SKIPSTART]` 会被报出来**。引擎只在文件末尾发一条告警；本插件把它当成结构问题上报，
    因为跳过区一旦没闭合，其后所有行都不会被读到——文件会「看起来完全平衡」，静默失效比误报更糟。
 
+## 追加（2026-12-26）：内建名表数据
+
+- 文件：`src/domain/reference/builtins.ts` —— `BUILTIN_FUNCTIONS` 331 个内建函数（返回类型 / 最少参数 / 最多参数，`-1` 为可变参数）与 `BUILTIN_STATEMENTS` 315 个语句名（映射到规范语句名）。
+- 来源：同仓库 `crates/erbcc-lang/tests/data/builtins.tsv` 与 `opcodes.tsv`，commit `dfae8eec368152aade62201b93e5f2f810f4bd13`（2026-12-20，MIT）。
+- 形态：**只搬数据表，不搬代码**；`findBuiltin` / `describeBuiltin` 等查询逻辑为本仓库原创。数据不含任何文档正文或游戏文本。
+- 用途：`era_reference` / `era_search_reference` 快照未命中时的元数据兜底（返回类型与参数个数）、`era_symbols find` 对「无 ERB 定义」名字的内建确认。
+- 边界：该表是 core-vm 注册表快照，不含 EM+EE 扩展也没有说明正文；**快照有条目时始终以 CC BY-NC 4.0 快照为准**，内建表只在快照缺席时补充一句元数据。
+
 ## 许可全文（MIT）
 
 ```text

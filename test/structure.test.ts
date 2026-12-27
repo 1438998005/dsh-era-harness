@@ -135,3 +135,74 @@ describe('engine-shaped counting', () => {
     assert.deepEqual(structureWarnings('IF A\n', huge), [])
   })
 })
+
+describe('block pairing', () => {
+  test('reports a balanced-but-crossed nesting that counters cannot see', () => {
+    const report = analyzeStructure('IF A\nFOR I = 0 TO 1\nENDIF\nNEXT\n')
+    assert.equal(report.blocks['IF/ENDIF'], 0)
+    assert.equal(report.blocks['FOR/NEXT'], 0)
+    assert.equal(report.mismatches.length, 2)
+    assert.equal(report.mismatches[0]?.kind, 'mismatch')
+    assert.match(report.mismatches[0]?.message ?? '', /第 3 行的 ENDIF 与第 2 行的 FOR 不配对/)
+  })
+
+  test('reports a stray closer with no opener', () => {
+    const report = analyzeStructure('@A\nENDIF\n')
+    assert.equal(report.mismatches.length, 1)
+    assert.equal(report.mismatches[0]?.kind, 'stray')
+    assert.match(report.mismatches[0]?.message ?? '', /没有对应的 IF/)
+  })
+
+  test('reports an opener left open at the next @function', () => {
+    const report = analyzeStructure('@A\nIF X\nPRINTL 1\n@B\nPRINTL 2\n')
+    assert.equal(report.mismatches.length, 1)
+    assert.equal(report.mismatches[0]?.kind, 'unclosed')
+    assert.equal(report.mismatches[0]?.line, 2)
+    assert.match(report.mismatches[0]?.message ?? '', /缺少 ENDIF/)
+  })
+
+  test('does not treat ELSEIF, CASE, CATCH or raw text as pairing problems', () => {
+    const text = [
+      '@A',
+      'TRYCATCH',
+      'IF X',
+      'ELSEIF Y',
+      'ELSE',
+      'ENDIF',
+      'CATCH',
+      'ENDTRYCATCH',
+      'SELECTCASE 1',
+      'CASE 1',
+      'ENDSELECT',
+      'PRINTL ENDIF',
+      '; NEXT',
+      '',
+    ].join('\n')
+    assert.deepEqual(analyzeStructure(text).mismatches, [])
+  })
+
+  test('warns when an edit introduces a crossed nesting that keeps counters at zero', () => {
+    const before = 'IF A\nFOR I = 0 TO 1\nPRINTL 1\nNEXT\nENDIF\n'
+    const after = 'IF A\nFOR I = 0 TO 1\nPRINTL 1\nENDIF\nNEXT\n'
+    const warnings = structureWarnings(before, after)
+    assert.equal(warnings.length, 2)
+    assert.equal(warnings.every(warning => warning.kind === 'pair'), true)
+    assert.match(warnings[0]?.message ?? '', /不配对/)
+  })
+
+  test('does not warn when a pre-existing mismatch only shifts lines', () => {
+    assert.deepEqual(structureWarnings('IF A\nENDIF\nNEXT\n', '; header\nIF A\nENDIF\nPRINTL 1\nNEXT\n'), [])
+  })
+
+  test('a missing ENDIF yields one block warning, not a duplicate pairing warning', () => {
+    const warnings = structureWarnings('@A\nIF A\nENDIF\n', '@A\nIF A\n')
+    assert.equal(warnings.length, 1)
+    assert.equal(warnings[0]?.kind, 'block')
+  })
+
+  test('warns when an edit adds a stray closer', () => {
+    const warnings = structureWarnings('@A\nPRINTL 1\n', '@A\nPRINTL 1\nENDIF\n')
+    assert.equal(warnings.length, 1)
+    assert.equal(warnings[0]?.kind, 'block')
+  })
+})

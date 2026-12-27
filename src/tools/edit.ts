@@ -160,6 +160,8 @@ export function registerEditTools(ctx: Context, config: Config): void {
           written: { type: 'boolean' },
           unchanged: { type: 'boolean' },
           backupPath: { type: 'json' },
+          sha256: { type: 'string' },
+          verified: { type: 'boolean' },
           diff: { type: 'array', items: { type: 'string' } },
           warnings: { type: 'array', items: { type: 'string' } },
           identity: { type: 'string' },
@@ -178,6 +180,9 @@ export function registerEditTools(ctx: Context, config: Config): void {
         const lines = [head]
         if (value.backupPath !== null && value.backupPath !== undefined) {
           lines.push(`backup: ${String(value.backupPath)}`)
+        }
+        if (value.verified === true && value.sha256 !== undefined) {
+          lines.push(`verified: sha256 ${value.sha256.slice(0, 12)}… (read back from disk)`)
         }
         if (value.diff !== undefined && value.diff.length > 0) lines.push('', 'diff:', ...value.diff)
         if (value.warnings !== undefined && value.warnings.length > 0) {
@@ -266,7 +271,10 @@ export function registerEditTools(ctx: Context, config: Config): void {
         read.path,
         plan.text,
         { encoding: read.encoding, bom: read.bom },
-        exec.signal ? { signal: exec.signal } : {},
+        {
+          expectedSha256: read.sha256,
+          ...(exec.signal ? { signal: exec.signal } : {}),
+        },
       )
       return {
         ...base,
@@ -274,6 +282,8 @@ export function registerEditTools(ctx: Context, config: Config): void {
         unchanged: outcome.unchanged,
         bytesAfter: outcome.bytes,
         backupPath: outcome.backupPath,
+        sha256: outcome.sha256,
+        verified: outcome.verified,
         approval: approvalRequired ? 'satisfied-before-write' : 'not-required',
       }
     },

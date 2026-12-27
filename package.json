@@ -53,6 +53,8 @@
     "NOTICE-reference.md",
     "NOTICE-knowledge.md",
     "NOTICE-emuera-lsp.md",
+    "NOTICE-erabasic-analyze.md",
+    "NOTICE-emuera-em.md",
     "NOTICE-guide.md"
   ],
   "engines": {

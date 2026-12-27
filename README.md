@@ -313,8 +313,11 @@ GitHub Release tarball；等 npm 可用后再改回 registry 安装。
 索引 `.erb` 与 `.erh`（`ERB/` 存在就只扫它，否则扫给定根），读法与结构告警同源：
 先折叠 `{}` 续行块、跳过 `[SKIPSTART]`，再按**语句位置**判类型。因此
 
-- `CALL` / `JUMP` / `GOTO` / `CALLF` / `TRYCALL` / `CALLEVENT` / `CALLSHARP` 等按各自语义归类，
+- `CALL` / `JUMP` / `GOTO` / `CALLF` / `TRYCALL` / `CALLEVENT` 等按各自语义归类，
   `JUMP` 找的是 `@函数`、`GOTO` 找的是 `$标签`（两者目标类型不同，这是引擎的区分）；
+- `CALLSHARP` 单独归为 `sharp`：目标是 `Plugins/*.dll`（或 `plugins/*.dll`）的 C# 插件方法，不是 `@函数`。
+  建索引时只读扫描带 `PluginManifest` 元数据标记的 DLL（不加载、不执行），从元数据字符串推候选方法名
+  （`ChatMethod` → `CHAT`，以及元数据 token 前缀 + 方法干，如 `AiKeyProtect` + `SealMethod` → `AIKEYSEAL`），命中的名字不算死引用；
 - `$标签` 按**所属函数**作用域匹配，两个函数各有一个 `$DONE` 不会被混为一谈；
 - `PRINTL`/`PRINTFORML` 等原文语句、`PRINTDATA`/`STRDATA` 块内的内容一律不当代码，
   `#PRINTL` 字符画里的 `foo(` 不会被当成调用；
@@ -336,9 +339,9 @@ GitHub Release tarball；等 npm 可用后再改回 registry 安装。
 切换 `root` 会丢掉上一个工程的缓存，不会串答案。冷启动实测（4,396 文件 / 172 MB）
 约 5.3 s，热调用约 0.5 s。
 
-`unresolved` 只报**语句级**死引用（`CALL`/`JUMP`/`GOTO` 指向不存在的目标）。
+`unresolved` 只报**语句级**死引用（`CALL`/`JUMP`/`GOTO` 指向不存在的目标，以及 `CALLSHARP` 指向没有任何插件 DLL 方法候选的名字）。
 表达式位上的 `ABS(`、`GROUPMATCH(` 是引擎内置函数，没有 ERB 定义，不算死引用——
-否则几千条内置函数会把真正的十几条死调用埋掉。
+否则几千条内置函数会把真正的十几条死调用埋掉。`stats` 另报 `pluginDlls` / `pluginMethodCount` / `pluginDir`。
 
 **不索引的东西**（v1 明确边界）：全局变量与局部变量、`_Replace.csv`、CSV/ERD/ALS 的
 下标名字。改名影响面目前只覆盖函数、标签、宏。
@@ -378,7 +381,7 @@ GitHub Release tarball；等 npm 可用后再改回 registry 安装。
 - **无改动不落盘**：编码后字节与盘上一致时返回 `unchanged: true`，不写、不备份。
 - **原子写**：同目录临时文件 + `rename`；读到截断（>32 MiB）直接拒绝，避免写回时截掉文件尾；写入后编码字节超过 32 MiB 也拒绝。
 - **不跟随链接写入**：目标若是指向别处的 symlink/junction，直接 `ERA_WRITE_FAILED`，避免把链接本身替换成普通文件。
-- **结构告警不阻断**：按引擎口径读**逻辑行**（`{}` 续行块合并、`[SKIPSTART]`/`[IF_DEBUG]` 丢弃、`;!;`/`;^;` 后面仍是代码），块关键字只在**语句位**（逻辑行首 token）计数，`{}` 不算括号对、印字族语句里的括号当普通字符。`IF/ENDIF`、`FOR/NEXT`、`WHILE/WEND`、`SELECTCASE/ENDSELECT`、`DO/LOOP`、`REPEAT/REND`、`TRYCATCH/ENDTRYCATCH` 与 `()`/`[]` 的**不平衡度变大**时返回 `warnings`，`{}` 续行块本身写错（未闭合/多余/嵌套/标记行带字）也单独报；写入仍执行（修复一个已损坏的文件时，前后都不平衡是正常的）。
+- **结构告警不阻断**：按引擎口径读**逻辑行**（`{}` 续行块合并、`[SKIPSTART]`/`[IF_DEBUG]` 丢弃、`;!;`/`;^;` 后面仍是代码），块关键字只在**语句位**（逻辑行首 token）计数，`{}` 不算括号对、印字族语句里的括号当普通字符。`IF/ENDIF`、`FOR/NEXT`、`WHILE/WEND`、`SELECTCASE/ENDSELECT`、`DO/LOOP`、`REPEAT/REND`、`TRYCATCH/ENDTRYCATCH` 与 `()`/`[]` 的**不平衡度变大**时返回 `warnings`，`{}` 续行块本身写错（未闭合/多余/嵌套/标记行带字）也单独报；另有栈式**配对检查**，补充计数看不到的「平衡但交叉嵌套」（如 `IF…FOR…ENDIF…NEXT`）、错闭词、无开词的闭词与 `@函数`/EOF 前未闭合，按**新增**配对问题单独告警（`kind: 'pair'`，已由块计数告警覆盖的标签不重复报）；写入仍执行（修复一个已损坏的文件时，前后都不平衡是正常的）。
 - **审批可见性**：跨身份或 `requireWriteApproval` 生效时，dsh 在工具体运行前暂停等用户批准；工具成功返回意味着审批已满足（审批 UI 不在工具输出里）。
 
 失败码：`ERA_NOT_ERB` / `ERA_EDIT_RANGE`（行号越界，以 `ToolArgsError` 呈现）/ `ERA_EDIT_TOO_LARGE` /
@@ -410,6 +413,10 @@ GitHub Release tarball；等 npm 可用后再改回 registry 安装。
 
 条目正文上限 4,000 字符、单条渲染最长 4,165；目录 3,420 字符。数据许可 **CC BY-NC 4.0**，
 与代码 MIT-NC 分离，详见 `NOTICE-reference.md`。
+
+快照未命中时，用 emuera-lsp（MIT，见 `NOTICE-emuera-lsp.md`）的内建名表兜底：`era_reference` 的 `builtin`
+字段说明该名字是内建函数（返回类型、参数个数）还是内建语句（同义语句给出规范名）；`era_search_reference`
+零命中且查询正好是内建名时，在结果末尾附一句内建确认。兜底只有元数据、没有文档正文，有快照条目时始终以快照为准。
 
 ### `era_knowledge` / `era_search_knowledge`
 
@@ -528,8 +535,8 @@ pwsh -NoProfile -File .\scripts\headless-smoke.ps1 `
 ## 分发（M4）
 
 本包是标准 dsh bundle，`package.json` 的 `dsh.bundle.patch` 指向 `cordis.patch.yml`，`files` 只带
-运行所需内容（`lib/`、patch、locale、README、CHANGELOG、`LICENSE` 与四份 NOTICE：reference / knowledge /
-emuera-lsp / guide）。发布渠道：
+运行所需内容（`lib/`、patch、locale、README、CHANGELOG、`LICENSE` 与六份 NOTICE：reference / knowledge /
+emuera-lsp / erabasic-analyze / emuera-em / guide）。发布渠道：
 
 | 渠道 | 地址 / 标识 | 说明 |
 |---|---|---|
@@ -557,6 +564,9 @@ profile。Git 源码安装必须固定到完整 40 位 commit，且需要作者�
 
 - 插件代码采用 **MIT-NC**（MIT 许可附加非商业限制，非 OSI 开源许可），完整文本见 [`LICENSE`](./LICENSE)。
 - 内置 Emuera 指令手册快照来自上游 CC BY-NC 4.0 文档，署名、来源与非商业边界见 [`NOTICE-reference.md`](./NOTICE-reference.md)。
+- ERB 逻辑行读取口径与内建名表数据来自 emuera-lsp（MIT），见 [`NOTICE-emuera-lsp.md`](./NOTICE-emuera-lsp.md)。
+- 块嵌套配对告警规则移植自 erabasic-analyze（MIT OR Apache-2.0，按 MIT 署名），见 [`NOTICE-erabasic-analyze.md`](./NOTICE-erabasic-analyze.md)。
+- `CALLSHARP` 插件目录 / `PluginManifest` / 方法名查找语义参考 Emuera.EM/EE（Emuera 许可，仅行为重实现，未复制源码），见 [`NOTICE-emuera-em.md`](./NOTICE-emuera-em.md)。
 - 内嵌知识条目的许可边界见 [`NOTICE-knowledge.md`](./NOTICE-knowledge.md)；其中随上游 CC BY-NC 4.0 的内容按原许可分发，不得按代码许可再分发或商用。
 - 引导与教程内容为原创摘要及出处说明，见 [`NOTICE-guide.md`](./NOTICE-guide.md)；不收录教程原文、模板 ERB 或游戏文本。
 - 本包不携带游戏脚本正文、台词、图片或存档；这些内容只存在于用户本机工程。
@@ -566,6 +576,8 @@ profile。Git 源码安装必须固定到完整 40 位 commit，且需要作者�
 - 真实 Emuera 已做进程级 CliDebug 冒烟与隔离副本自测（`compile/boot/smoke/fuzz`）；尚未在 dsh Web/headless 完整会话里验证 `era_selftest` 后台 job 的 UI 实时推送与审批弹窗。
 - `era_selftest` 是 **B 路线**：`--CliDebug` + 隐藏窗口，窗口对象仍在、依赖交互式桌面，不是真无头；`--ewp` 的 `input/click/key` 消息形状尚未摸清。
 - `smoke` / `fuzz` 会推进剧情并可能写 sav，必须显式 `allowProgress: true`；默认已在隔离副本里跑，真实游戏目录只建议跑 `compile` / `boot`。
+- `CALLSHARP` 插件方法解析是静态启发式：只读 `plugins/` 或 `Plugins/` 顶层带 `PluginManifest` 的 DLL（单个 ≤64 MB、最多 64 个），从元数据字符串推候选方法名，不加载/不执行；注册名不来自类名的插件可能仍报未解析（安全方向）。索引缓存不包含插件目录，插件 DLL 变更后要 `refresh: true` 才能看到新方法名。
+- `era_reference` 的内建表兜底只覆盖 emuera-lsp 的 core-vm 注册表（331 函数 / 315 语句名），不含 EM+EE 扩展与文档正文。
 - 参考数据是**精选快照**（404 条，不是上游全量），且不提供旧 MCP 的 online 兜底：dsh 工具全程离线。
 - 公开快照已在 2026-12-13 发布前移除 10 段 Emuera 引擎 C# 实现片段及 1 段源码注释，只保留 ERB 侧可见语义；详见 [`NOTICE-reference.md`](./NOTICE-reference.md)。
 - `presentCall` / `presentResult` 没有实现：内置 Web Client 本来也不消费它们，工具走通用行。

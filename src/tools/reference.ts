@@ -26,6 +26,12 @@ import {
   listResolvableReferenceNames,
   searchReference,
 } from '../domain/reference/query.ts'
+import {
+  BUILTIN_FUNCTION_COUNT,
+  BUILTIN_STATEMENT_COUNT,
+  describeBuiltin,
+  findBuiltin,
+} from '../domain/reference/builtins.ts'
 
 /** Names shown when the caller asks for the catalog instead of a query. */
 export const CATALOG_NAME_LIMIT = 300
@@ -42,6 +48,7 @@ export function formatReferenceCatalog(): string {
   return [
     `指令库快照：${REFERENCE_ENTRY_COUNT} 条 / 可解析 ${all.length} 个名字（原始索引 ${REFERENCE_NAME_COUNT}，含示例代码记号）`,
     `来源：emuera.sk.doc ${REFERENCE_SOURCE_SHA.slice(0, 8)}（抓取 ${REFERENCE_FETCHED_AT.slice(0, 10)}，CC BY-NC 4.0，非上游全量）`,
+    `内建表兜底：emuera-lsp（MIT）内建函数 ${BUILTIN_FUNCTION_COUNT} 个、语句名 ${BUILTIN_STATEMENT_COUNT} 个——快照查不到时只报返回类型/参数个数，不含文档正文`,
     '',
     `名字（前 ${shown.length} / ${all.length}）：`,
     shown.join('、'),
@@ -91,7 +98,7 @@ export function registerReferenceTools(ctx: Context, _config: Config): void {
     description:
       '按名字查一条 Emuera 指令 / 预处理器 / 语法条目的完整说明：签名、参数、返回值、'
       + '引入引擎、语义与示例。名字大小写不敏感，带不带 #/@ 前缀都行（LOCALSIZE = #LOCALSIZE）。'
-      + '内置 404 条快照（emuera.sk.doc，非上游全量），完全离线。写 EraBasic 前不确定参数顺序、'
+      + '内置 404 条快照（emuera.sk.doc，非上游全量），完全离线；快照未收的内建名字由 emuera-lsp（MIT）内建表确认是函数还是语句，并给出返回类型与参数个数。写 EraBasic 前不确定参数顺序、'
       + '位置规则或哪个引擎才有，就先查这里；找不到时它会给出相近名字。',
     parameters: {
       name: { type: 'string', required: true, description: '指令名，如 SETCOLOR、LOCALSIZE、#DIM；不要带参数列表' },
@@ -108,14 +115,17 @@ export function registerReferenceTools(ctx: Context, _config: Config): void {
           names: { type: 'array', items: { type: 'string' } },
           markdown: { type: 'string' },
           suggestions: { type: 'array', items: { type: 'string' } },
+          builtin: { type: 'string' },
         },
       },
       render: (_args, value) => {
         if (value.found !== true) {
           const suggestions = value.suggestions ?? []
+          const builtin = value.builtin ?? ''
           return [{
             type: 'text',
             text: `指令库里没有名为 ${value.name} 的条目。`
+              + (builtin.length > 0 ? `\n内建表确认：${builtin}。快照不是上游全量，完整说明请查在线文档或做引擎实测。` : '')
               + (suggestions.length > 0 ? `\n相近名字：${suggestions.join('、')}` : '')
               + '\n用 era_search_reference 按关键词检索，或省略 query 看目录。',
           }]
@@ -133,6 +143,7 @@ export function registerReferenceTools(ctx: Context, _config: Config): void {
       }
       const found = findReference(REFERENCE_ENTRIES, name)
       if (found === undefined) {
+        const builtin = findBuiltin(name)
         return {
           found: false,
           name,
@@ -141,6 +152,7 @@ export function registerReferenceTools(ctx: Context, _config: Config): void {
           names: [],
           markdown: '',
           suggestions: suggestReferenceNames(name),
+          builtin: builtin === undefined ? '' : describeBuiltin(builtin),
         }
       }
       return {
@@ -151,6 +163,7 @@ export function registerReferenceTools(ctx: Context, _config: Config): void {
         names: [...found.entry.names],
         markdown: formatReferenceEntry(found.entry),
         suggestions: [],
+        builtin: '',
       }
     },
   }))
@@ -160,6 +173,7 @@ export function registerReferenceTools(ctx: Context, _config: Config): void {
     description:
       '在内置 Emuera 指令索引（名字 / 标题 / 正文关键词）里检索，返回命中条目与上下文片段，'
       + '完全离线。覆盖 Reference API + Emuera 语法/规格 + tutorial，同一页最多占 2 个结果位。'
+      + '快照未收的内建名字会在零命中时附 emuera-lsp 内建表确认。'
       + '省略 query 时返回库信息与名字目录（前 300 个）。检索只给概要，取完整说明用 era_reference。',
     parameters: {
       query: { type: 'string', description: '关键词，如 颜色、PRINT、LOCALSIZE、存档；省略则看目录' },
@@ -192,11 +206,18 @@ export function registerReferenceTools(ctx: Context, _config: Config): void {
       }
       const limit = Math.min(50, Math.floor(requested))
       const hits = searchReference(REFERENCE_ENTRIES, query, limit)
+      let markdown = formatReferenceHits(hits, query)
+      if (hits.length === 0) {
+        const builtin = findBuiltin(query)
+        if (builtin !== undefined) {
+          markdown += `\n内建表确认：${describeBuiltin(builtin)}；快照里没有它的完整说明。`
+        }
+      }
       return {
         query,
         count: hits.length,
         catalog: false,
-        markdown: formatReferenceHits(hits, query),
+        markdown,
       }
     },
   }))
