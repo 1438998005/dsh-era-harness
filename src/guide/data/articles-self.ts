@@ -49,7 +49,7 @@ export const ARTICLES_SELF: readonly GuideArticle[] = [
 - **注释**：以 \`;\` 开头的行是注释（具体以引擎为准）。
 
 ## 怎么查语法
-- 对某个指令不确定时，让 AI 调 **\`era_reference(name)\`**（按名字精确查）或 **\`era_search_reference(query)\`**（按关键词搜）。离线快照包含 404 条条目 / 725 个可检索名字。
+- 对某个指令不确定时，让 AI 调 **\`era_reference(name)\`**（按名字精确查）或 **\`era_search_reference(query)\`**（按关键词搜）。离线快照包含 410 条条目 / 740 个可检索名字。
 - 指令名必须大写或按手册写法；带上 \`#\` 的声明类指令在手册里有单独条目。
 - 看手册时留意「引入引擎」标记：老引擎不支持的指令不要用。
 

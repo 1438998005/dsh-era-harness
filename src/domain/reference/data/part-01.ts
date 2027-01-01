@@ -1,7 +1,7 @@
 // 上游离线文档快照；发布前仅清理失效的本机绝对路径链接。
 //
 // 数据来源：https://github.com/qirchen421/emuera.sk.doc  docs/Reference、docs/Emuera、docs/tutorial/*.zh.md
-// 上游版本：41451be6091363e37ed066aaf04416decbf0127f
+// 上游版本：ab05a9852c744b5632c2c25058ea6e11f9465b7d（2027-01-01 增量：AUDIO_* 6 条新增；VARSET / THROW / system_flow / HTML_PRINT#DIV / html-syntax 更新；其余内容仍为 41451be6 快照）
 // 许可：CC BY-NC 4.0（http://creativecommons.org/licenses/by-nc/4.0/）
 //       与本仓库代码的 MITNC-1.1 分开管理，见 NOTICE-reference.md
 import type { ReferenceEntry } from '../types.ts';
@@ -330,6 +330,132 @@ export const ENTRIES_PART_01: readonly ReferenceEntry[] = [
     "summary": "DEBUG 系列命令仅在以调试模式启动时才会执行。",
     "body": "!!! info \"API\"\n\n    ```erb\n\tASSERT bool\n    ```\n\t`DEBUG` 系列命令仅在以[调试模式](../Emuera/debug.zh.md)启动时才会执行。\n\t在非调试模式下，这些命令不会执行任何操作。\n\t在非调试模式下，甚至不会解析参数，因此即使<格式化字符串>中存在错误，也不会导致报错。\n\n    `ASSERT` 在参数为真（非零）时，不执行任何操作。\n    当参数为假（0）时，会输出错误并停止脚本执行。\n\n!!! hint \"提示\"\n\n    仅支持命令形式。\n\n### 相关项目\n* THROW",
     "sourcePath": "docs/Reference/ASSERT.zh.md"
+  },
+  {
+    "id": "AUDIO_BUS",
+    "title": "AUDIO_BUS",
+    "names": [
+      "AUDIO_BUS"
+    ],
+    "signatures": [
+      {
+        "name": "AUDIO_BUS",
+        "params": "`string`, `int`, `int`, `int`",
+        "returns": "`int`",
+        "engines": [
+          "skia"
+        ],
+        "overloads": []
+      }
+    ],
+    "summary": "操作总线音量/静音/停止。1＝已应用，0＝no-op，-1＝非法，-2＝不支持。",
+    "body": "!!! info \"API\"\n\n    ```erb\n    AUDIO_BUS Bus, Op, Value, DurMs\n    ```\n\n    操作总线音量/静音/停止。1＝已应用，0＝no-op，-1＝非法，-2＝不支持。\n\n!!! hint \"提示\"\n\n    - `Bus` 为 `master` / `bgm` / `se` / `voice`；`bgm`/`se` 始终可用，`master`/`voice` 需要 `audio.bus`。\n    - `Op`: VOLUME=0 / MUTE=1 / STOP_ALL=2。\n    - `STOP_ALL` 的 `Value` 是 `includePaused`（0/1，默认 0）；`DurMs` 是淡出（需要 transitions）。\n    - v1 不做总线音量淡变（volume/mute 的 `DurMs` 被忽略并计 degraded）。\n\n### 常量\n\n| 常量 | 值 |\n| :--- | :--- |\n| `AUDIO_BUSOP_VOLUME` | 0 |\n| `AUDIO_BUSOP_MUTE` | 1 |\n| `AUDIO_BUSOP_STOP_ALL` | 2 |\n| `AUDIO_BUS_MASTER` | 0 |\n| `AUDIO_BUS_BGM` | 1 |\n| `AUDIO_BUS_SE` | 2 |\n| `AUDIO_BUS_VOICE` | 3 |\n\n### 相关项目\n* AUDIO_BUS_QUERY\n* AUDIO_DUCK",
+    "sourcePath": "docs/Reference/AUDIO_BUS.zh.md"
+  },
+  {
+    "id": "AUDIO_BUS_QUERY",
+    "title": "AUDIO_BUS_QUERY",
+    "names": [
+      "AUDIO_BUS_QUERY"
+    ],
+    "signatures": [
+      {
+        "name": "AUDIO_BUS_QUERY",
+        "params": "`string`, `int`",
+        "returns": "`int`",
+        "engines": [
+          "skia"
+        ],
+        "overloads": []
+      }
+    ],
+    "summary": "查询总线意图/有效音量/静音/duck/声部数。未知返回 -1，缺 cap 返回 -2。",
+    "body": "!!! info \"API\"\n\n    ```erb\n    AUDIO_BUS_QUERY Bus, Field\n    ```\n\n    查询总线意图/有效音量/静音/duck/声部数。未知返回 -1，缺 cap 返回 -2。\n\n!!! hint \"提示\"\n\n    - `Field`: VOLUME=0 / EFFECTIVE_VOLUME=1 / MUTE=2 / DUCK_DB=3 / VOICES=4。\n    - `DUCK_DB` 是 VM 意图值（十分之一 dB，120＝-12.0 dB），不依赖 FE 回供。\n    - `VOICES` 统计全部非终态实例（含旧 11 槽）。\n    - 缺少 `audio.bus` 时，`master` / `voice` 返回 -2。\n\n### 常量\n\n| 常量 | 值 |\n| :--- | :--- |\n| `AUDIO_BQF_VOLUME` | 0 |\n| `AUDIO_BQF_EFFECTIVE_VOLUME` | 1 |\n| `AUDIO_BQF_MUTE` | 2 |\n| `AUDIO_BQF_DUCK_DB` | 3 |\n| `AUDIO_BQF_VOICES` | 4 |\n\n### 相关项目\n* AUDIO_BUS\n* AUDIO_DUCK\n* AUDIO_QUERY",
+    "sourcePath": "docs/Reference/AUDIO_BUS_QUERY.zh.md"
+  },
+  {
+    "id": "AUDIO_CTL",
+    "title": "AUDIO_CTL",
+    "names": [
+      "AUDIO_CTL"
+    ],
+    "signatures": [
+      {
+        "name": "AUDIO_CTL",
+        "params": "`int`, `int`, `any`, `int`(, `int`, `string`)",
+        "returns": "`int`",
+        "engines": [
+          "skia"
+        ],
+        "overloads": []
+      }
+    ],
+    "summary": "控制播放实例。1＝已应用，0＝no-op，-1＝未知/终态/非法，-2＝不支持。",
+    "body": "!!! info \"API\"\n\n    ```erb\n    AUDIO_CTL Handle, Op, Value, DurMs(, PreservePitch, Curve)\n    ```\n\n    控制播放实例。1＝已应用，0＝no-op，-1＝未知/终态/非法，-2＝不支持。\n\n!!! hint \"提示\"\n\n    - `Op`: STOP=0 / PAUSE=1 / RESUME=2 / SEEK=3 / VOLUME=4 / FADE=5 / RATE=6 / PRIORITY=7 / LOOP=8。\n    - `SEEK` 需要 `audio.transitions`（缺失返回 -2）；`FADE` 必须给 `DurMs`。\n    - `RATE` 的 `Value` 是百分比（100＝1.0x）；`PreservePitch` 仅对 RATE 有效。\n    - 对 `pending` / `deferred` 的 VOLUME/RATE/LOOP/FADE 记录意图并返回 1。\n    - `STOP` 的 `DurMs` 是淡出；`Curve` 为 `linear` / `log` / `sine`。\n\n### 常量\n\n| 常量 | 值 |\n| :--- | :--- |\n| `AUDIO_OP_STOP` | 0 |\n| `AUDIO_OP_PAUSE` | 1 |\n| `AUDIO_OP_RESUME` | 2 |\n| `AUDIO_OP_SEEK` | 3 |\n| `AUDIO_OP_VOLUME` | 4 |\n| `AUDIO_OP_FADE` | 5 |\n| `AUDIO_OP_RATE` | 6 |\n| `AUDIO_OP_PRIORITY` | 7 |\n| `AUDIO_OP_LOOP` | 8 |\n\n### 相关项目\n* AUDIO_PLAY\n* AUDIO_QUERY",
+    "sourcePath": "docs/Reference/AUDIO_CTL.zh.md"
+  },
+  {
+    "id": "AUDIO_DUCK",
+    "title": "AUDIO_DUCK",
+    "names": [
+      "AUDIO_DUCK"
+    ],
+    "signatures": [
+      {
+        "name": "AUDIO_DUCK",
+        "params": "`string`, `string`, `int`(, `int`, `int`)",
+        "returns": "`int`",
+        "engines": [
+          "skia"
+        ],
+        "overloads": []
+      }
+    ],
+    "summary": "安装/覆盖/关闭避让（duck）规则。1＝已应用，0＝无变化，-1＝非法，-2＝不支持。",
+    "body": "!!! info \"API\"\n\n    ```erb\n    AUDIO_DUCK SourceBus, TargetBus, DuckDb(, AttackMs, ReleaseMs)\n    ```\n\n    安装/覆盖/关闭避让（duck）规则。1＝已应用，0＝无变化，-1＝非法，-2＝不支持。\n\n!!! hint \"提示\"\n\n    - `SourceBus` / `TargetBus` 为 `bgm` / `se` / `voice`；`target=master` 与 `source=target` 返回 -1。\n    - `DuckDb` 为 -80〜0 的整数 dB；0 表示关闭该规则。\n    - 多条规则命中同一 target 时取 `min`（最大衰减），不叠乘。\n    - `AttackMs` / `ReleaseMs` 默认 80 / 300；缺少 `audio.bus` 返回 -2。\n\n### 相关项目\n* AUDIO_BUS\n* AUDIO_BUS_QUERY",
+    "sourcePath": "docs/Reference/AUDIO_DUCK.zh.md"
+  },
+  {
+    "id": "AUDIO_PLAY",
+    "title": "AUDIO_PLAY",
+    "names": [
+      "AUDIO_PLAY"
+    ],
+    "signatures": [
+      {
+        "name": "AUDIO_PLAY",
+        "params": "`string`, `string`, `int`, `int`, `int`(, `int`, `int`, `int`, `int`, `int`, `int`, `real`)",
+        "returns": "`int`",
+        "engines": [
+          "skia"
+        ],
+        "overloads": []
+      }
+    ],
+    "summary": "创建一个 EWP audio v1 播放实例，返回 VM 分配的句柄（0＝拒绝）。需要 audio.instances。",
+    "body": "!!! info \"API\"\n\n    ```erb\n    AUDIO_PLAY MediaFile, Bus, Volume, Loop, FadeMs(, Priority, MaxInstances, Flags, CrossfadeFrom, CrossfadeMs, PreservePitch, Rate)\n    ```\n\n    创建一个 EWP audio v1 播放实例，返回 VM 分配的句柄（0＝拒绝）。需要 `audio.instances`。\n\n!!! hint \"提示\"\n\n    - 句柄 ≥1、单调递增、会话内不复用；0＝拒绝。\n    - `Bus` 为 `bgm` / `se` / `voice`；`voice` 需要 `audio.bus`，`master` 不可作为实例 bus。\n    - `Flags`: bit0=`AUDIO_FLAG_STEAL_NONE`(1)，bit1=`AUDIO_FLAG_IF_CHANGED`(2)。`if_changed` 与 `crossfadeFrom` 同时给出返回 0。\n    - `CrossfadeFrom`: 0＝无，-1＝同 bus 最老 live 实例，>0＝具体句柄。`CrossfadeMs` 省略＝`FadeMs`；0＝硬切。\n    - `Rate` 是第 12 参（0.1〜10.0，默认 1.0）。入场参数原子给出，不会先以 1.0x 起播一帧。\n    - v0.2 会话按 fail-closed 返回 0，不回退旧 `audio.bgm/se` 通道。\n\n### 常量\n\n| 常量 | 值 |\n| :--- | :--- |\n| `AUDIO_FLAG_STEAL_NONE` | 1 |\n| `AUDIO_FLAG_IF_CHANGED` | 2 |\n\n### 相关项目\n* AUDIO_CTL\n* AUDIO_QUERY\n* AUDIO_BUS",
+    "sourcePath": "docs/Reference/AUDIO_PLAY.zh.md"
+  },
+  {
+    "id": "AUDIO_QUERY",
+    "title": "AUDIO_QUERY",
+    "names": [
+      "AUDIO_QUERY"
+    ],
+    "signatures": [
+      {
+        "name": "AUDIO_QUERY",
+        "params": "`int`, `int`",
+        "returns": "`int`",
+        "engines": [
+          "skia"
+        ],
+        "overloads": []
+      }
+    ],
+    "summary": "查询实例状态/位置/音量等。未知 handle/field 返回 -1。",
+    "body": "!!! info \"API\"\n\n    ```erb\n    AUDIO_QUERY Handle, Field\n    ```\n\n    查询实例状态/位置/音量等。未知 handle/field 返回 -1。\n\n!!! hint \"提示\"\n\n    - `Field`: STATE=0 / POS=1 / DUR=2 / RATE=3 / VOLUME=4 / EFFECTIVE_VOLUME=5 / PRIORITY=6 / STOLEN_BY=7 / PITCH_PRESERVED=8 / LATENCY=9 / BUS=10 / LOOP=11。\n    - `STATE` 返回枚举值（PENDING=1…STOLEN=8）；`STOLEN_BY` 为 0＝未被抢。\n    - `EFFECTIVE_VOLUME` 仅在 `audio.meta`＋`audio.feedback` 有回供时可用（否则 -1；ERB 侧四舍五入为整数）。\n    - `LATENCY` 是设备级读数，未知为 -1；终态句柄在淘汰前仍可查询。\n\n### 常量\n\n| 常量 | 值 |\n| :--- | :--- |\n| `AUDIO_QF_STATE` | 0 |\n| `AUDIO_QF_POS` | 1 |\n| `AUDIO_QF_DUR` | 2 |\n| `AUDIO_QF_RATE` | 3 |\n| `AUDIO_QF_VOLUME` | 4 |\n| `AUDIO_QF_EFFECTIVE_VOLUME` | 5 |\n| `AUDIO_QF_PRIORITY` | 6 |\n| `AUDIO_QF_STOLEN_BY` | 7 |\n| `AUDIO_QF_PITCH_PRESERVED` | 8 |\n| `AUDIO_QF_LATENCY` | 9 |\n| `AUDIO_QF_BUS` | 10 |\n| `AUDIO_QF_LOOP` | 11 |\n\n| 状态 | 值 |\n| :--- | :--- |\n| `AUDIO_STATE_PENDING` | 1 |\n| `AUDIO_STATE_PLAYING` | 2 |\n| `AUDIO_STATE_PAUSED` | 3 |\n| `AUDIO_STATE_DEFERRED` | 4 |\n| `AUDIO_STATE_ENDED` | 5 |\n| `AUDIO_STATE_FAILED` | 6 |\n| `AUDIO_STATE_STOPPED` | 7 |\n| `AUDIO_STATE_STOLEN` | 8 |\n\n### 相关项目\n* AUDIO_PLAY\n* AUDIO_CTL\n* AUDIO_BUS_QUERY",
+    "sourcePath": "docs/Reference/AUDIO_QUERY.zh.md"
   },
   {
     "id": "AWAIT",

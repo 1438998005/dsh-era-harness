@@ -52,7 +52,9 @@ test('findBuiltin is case-insensitive and drops #/@ prefixes', () => {
 })
 
 test('fallback covers names the snapshot misses, while the snapshot keeps priority', () => {
-  for (const name of ['ROUND', 'EXPONENT', 'ADDSPCHARA']) {
+  // ROUND 曾是快照未收的名字；2027-01-01 增量同步后经 MATH_EXTENSION 多签名表解析进入快照
+  // （对应上游拼写 EXPOMENT 与正确拼写 EXPONENT 并存），兜底例子换用 EXPONENT / ADDSPCHARA。
+  for (const name of ['EXPONENT', 'ADDSPCHARA']) {
     assert.equal(findReference(REFERENCE_ENTRIES, name), undefined, name)
     assert.ok(findBuiltin(name), name)
   }

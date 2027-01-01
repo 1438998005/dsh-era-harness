@@ -1,7 +1,7 @@
 // 上游离线文档快照；发布前仅清理失效的本机绝对路径链接。
 //
 // 数据来源：https://github.com/qirchen421/emuera.sk.doc  docs/Reference、docs/Emuera、docs/tutorial/*.zh.md
-// 上游版本：41451be6091363e37ed066aaf04416decbf0127f
+// 上游版本：ab05a9852c744b5632c2c25058ea6e11f9465b7d（2027-01-01 增量：AUDIO_* 6 条新增；VARSET / THROW / system_flow / HTML_PRINT#DIV / html-syntax 更新；其余内容仍为 41451be6 快照）
 // 许可：CC BY-NC 4.0（http://creativecommons.org/licenses/by-nc/4.0/）
 //       与本仓库代码的 MITNC-1.1 分开管理，见 NOTICE-reference.md
 import type { ReferenceEntry } from '../types.ts';
@@ -617,7 +617,7 @@ export const ENTRIES_PART_09: readonly ReferenceEntry[] = [
       }
     ],
     "summary": "此命令会强制引发错误，并使用给定的参数字符串进行错误显示。",
-    "body": "!!! info \"API\"\n\n    ```erb\n\tTHROW formedString\n    ```\n    此命令会强制引发错误，并使用给定的参数字符串进行错误显示。\n\n!!! hint \"提示\"\n\n    仅支持作为命令使用。\n\n!!! example \"示例\"\n\n    ```erb\n    @SYSTEM_TITLE\n\t\tTHROW お気の毒ですが、冒険の書は消えてしまいました\n    ```\n    ```text\n\tNow Loading...\n\tMAIN.ERB第2行发生THROW\n\tTHROW お気の毒ですが、冒険の書は消えてしまいました\n\tTHROW内容：お気の毒ですが、冒険の書は消えてしまいました\n\t当前函数：@SYSTEM_TITLE（MAIN.ERB第1行）\n\t函数调用栈：\n\t※※※日志文件已输出至emuera.log※※※\n    ```",
+    "body": "!!! info \"API\"\n\n    ```erb\n\tTHROW formedString\n    ```\n    此命令会强制引发错误，并使用给定的参数字符串进行错误显示。\n\n!!! hint \"提示\"\n\n    仅支持作为命令使用。\n\n!!! example \"示例\"\n\n    ```erb\n    @SYSTEM_TITLE\n\t\tTHROW お気の毒ですが、冒険の書は消えてしまいました\n    ```\n    ```text\n\tNow Loading...\n\tMAIN.ERB第2行发生THROW\n\tTHROW お気の毒ですが、冒険の書は消えてしまいました\n\tTHROW内容：お気の毒ですが、冒険の書は消えてしまいました\n\t当前函数：@SYSTEM_TITLE（MAIN.ERB第1行）\n\t函数调用栈：\n\t※※※日志文件已输出至emuera.log※※※\n    ```\n!!! warning \"SK 版限定：与 `@BEFORE_THROW` 的联动 — 处理后**仍会抛出异常**\"\n    Skia 版定义了 `@BEFORE_THROW` 事件函数时，`THROW` 执行会先调用它（用于紧急存档等善后处理）。但 **`@BEFORE_THROW` 结束后异常并不会被取消** — 之后照常抛出异常、弹出错误对话框，当前指令处理被中断。`@BEFORE_THROW` 不是把异常「当作没发生」的功能。\n\n    ```\n    THROW 执行\n      ├ 已在 @BEFORE_THROW 内 → 直接输出消息并结束（防递归）\n      ├ 已定义 @BEFORE_THROW → 延迟抛出：先执行 @BEFORE_THROW\n      │       → 结束后抛出异常（错误对话框＋处理中断）\n      └ 未定义 → 直接抛出异常\n    ```\n\n    详见[系统流程 — 错误处理流程](../Emuera/system_flow.zh.md)与[事件函数 — @BEFORE_THROW](../tutorial/event-functions.zh.md#before_throw)。\n\n!!! note \"脚本侧运用要点\"\n    在 `SELECTCASE` 的 `CASEELSE` 里放一个「不该出现的值」检测用 `THROW`，意味着未知值每到达一次，玩家就会被错误对话框打断一次。值域校验应放在开发期的静态审计里做；运行期 `THROW` 只保留给真正无法恢复的状态。既想保留运行期检测又不想打断玩家时，可以改为调试输出（`DEBUGPRINT` 系）留痕＋把值重置交还状态机重新赋值（自愈）的设计。",
     "sourcePath": "docs/Reference/THROW.zh.md"
   },
   {

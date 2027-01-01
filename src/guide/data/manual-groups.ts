@@ -1,7 +1,7 @@
 import type { ManualGroup } from '../types.ts'
 
 /**
- * Curated reading groups over the bundled `era_reference` snapshot (404 entries).
+ * Curated reading groups over the bundled `era_reference` snapshot (410 entries).
  *
  * `queries` are passed to `searchReference` / `era_reference` by the guide UI
  * and tests verify that each query still hits at least one entry.

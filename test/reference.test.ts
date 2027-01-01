@@ -25,8 +25,8 @@ import { CATALOG_NAME_LIMIT, formatReferenceCatalog, suggestReferenceNames } fro
 
 test('snapshot counts match the vendored metadata', () => {
   assert.equal(REFERENCE_ENTRIES.length, REFERENCE_ENTRY_COUNT)
-  assert.equal(REFERENCE_ENTRY_COUNT, 404)
-  assert.equal(REFERENCE_NAME_COUNT, 725)
+  assert.equal(REFERENCE_ENTRY_COUNT, 410)
+  assert.equal(REFERENCE_NAME_COUNT, 740)
   assert.match(REFERENCE_SOURCE_SHA, /^[0-9a-f]{40}$/)
   const names = new Set(REFERENCE_ENTRIES.flatMap(entry => entry.names))
   assert.equal(names.size, REFERENCE_NAME_COUNT)
@@ -94,7 +94,7 @@ test('misses and catalogs stay bounded', () => {
   assert.deepEqual(suggestReferenceNames('NO_SUCH_COMMAND_XYZ'), [])
 
   const catalog = formatReferenceCatalog()
-  assert.match(catalog, /404 条/)
+  assert.match(catalog, /410 条/)
   assert.match(catalog, new RegExp(`可解析 \\d+ 个名字（原始索引 ${REFERENCE_NAME_COUNT}`))
   assert.match(catalog, new RegExp(`前 ${CATALOG_NAME_LIMIT}`))
   assert.ok(catalog.length < 6000, `${catalog.length} chars`)

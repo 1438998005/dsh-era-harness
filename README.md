@@ -45,7 +45,7 @@
 
 - **编码安全地读写 ERB**：UTF-8 / UTF-8-BOM / CP932 自动判定并原样写回；写前备份、写后回读校验、可字节级撤销；结构告警（块不平衡、括号噪声、`{}` 续行块错误、配对错误）。
 - **读懂工程**：工程画像、项目级符号索引（函数 / 标签 / 宏 / `CALLSHARP` 插件方法 / 死引用）、Emuera 日志诊断（不把日志正文送进模型）。
-- **离线查手册与知识**：404 条 Emuera 指令快照 + 内建名表兜底 + 8 条精选纪律/机制知识，全程离线。
+- **离线查手册与知识**：410 条 Emuera 指令快照 + 内建名表兜底 + 8 条精选纪律/机制知识，全程离线。
 - **真实引擎调试与自测**：审批后拉起真实 Emuera CliDebug 后台会话；`era_selftest` 自动跑 compile / boot / smoke / fuzz，默认隔离副本。
 - **新手引导**：34 篇文章、术语表、手册导读、知识白话、功能导览；`era_guide` 工具、`era-guide` 技能、`/era-help` 速查卡与客户端首启弹窗。
 - **三项大工程**：eraTW 一键更新（检查 / 应用 / 回滚）、工作区专属知识库、跨项目全局记忆。
@@ -192,7 +192,7 @@
 | 写入与撤销 | `era_list_backups` | 列出某个 `.erb` 的备份，新的在前 |
 | 写入与撤销 | `era_undo_edit` | 从备份字节级恢复，撤销本身也可撤销 |
 | 离线参考 | `era_reference` | 离线查 Emuera 指令签名与语义，内建名表兜底 |
-| 离线参考 | `era_search_reference` | 离线检索 404 条指令快照 |
+| 离线参考 | `era_search_reference` | 离线检索 410 条指令快照 |
 | 离线参考 | `era_knowledge` | 读 8 条精选纪律/机制知识 |
 | 离线参考 | `era_search_knowledge` | 检索这 8 条知识 |
 | 引擎与自测 | `era_game_start` | 人工审批后拉起真实 Emuera CliDebug 后台调试会话 |
@@ -344,7 +344,7 @@
 
 #### `era_reference` / `era_search_reference`
 
-**完全离线**的 Emuera 指令手册：内置 **404 条**快照（`emuera.sk.doc@41451be6`，抓取 2026-10-27），原始名字索引 725 个，经权威名清洗后可解析 **701** 个。写 ERB 前不确定参数顺序、位置规则或哪个引擎支持，先查这里。
+**完全离线**的 Emuera 指令手册：内置 **410 条**快照（`emuera.sk.doc@ab05a985`，初版 2026-10-27、2027-01-01 增量同步），原始名字索引 740 个，经权威名清洗后可解析 **716** 个。写 ERB 前不确定参数顺序、位置规则或哪个引擎支持，先查这里。
 
 | 工具 | 参数 | 说明 |
 |---|---|---|
@@ -574,7 +574,7 @@ npm pack
 - `smoke` / `fuzz` 会推进剧情并可能写 sav，必须显式 `allowProgress: true`；默认已在隔离副本里跑，真实游戏目录只建议跑 `compile` / `boot`。
 - `CALLSHARP` 插件方法解析是静态启发式：只读 `plugins/` 或 `Plugins/` 顶层带 `PluginManifest` 的 DLL（单个 ≤64 MB、最多 64 个），从元数据字符串推候选方法名，不加载/不执行；注册名不来自类名的插件可能仍报未解析（安全方向）。插件目录扫描在每次构建时重新执行（不进逐文件缓存），替换或新增插件 DLL 后无需 `refresh`。
 - `era_reference` 的内建表兜底只覆盖 emuera-lsp 的 core-vm 注册表（331 函数 / 315 语句名），不含 EM+EE 扩展与文档正文。
-- 参考数据是**精选快照**（404 条，不是上游全量），且不提供旧 MCP 的 online 兜底：dsh 工具全程离线。
+- 参考数据是**精选快照**（410 条，不是上游全量），且不提供旧 MCP 的 online 兜底：dsh 工具全程离线。
 - 公开快照已在 2026-12-13 发布前移除 10 段 Emuera 引擎 C# 实现片段及 1 段源码注释，只保留 ERB 侧可见语义；详见 [`NOTICE-reference.md`](./NOTICE-reference.md)。
 - `presentCall` / `presentResult` 没有实现：内置 Web Client 本来也不消费它们，工具走通用行。
 - 写盘身份与边界只作用于 `era_*` 工具，不拦原生 `edit` / `write`；权限全开 preset 也不放宽根外硬边界。
@@ -588,6 +588,24 @@ npm pack
 - 更新器首次在无 baseline 的已有工程上检查时，本地已有且与上游不同的文件会按 `local-created` 冲突列出，需要逐项裁决或用 `resolutions` 解决；先在空目录/临时副本上验收最稳。
 - 全局记忆与专属知识库的提示段只在 Era 三 preset 的工具行作用域内注册（`systemPrompt.section`）；provider 的输出、截断与关闭开关由单元测试覆盖，作用域遵循宿主 `ScopedLayers`（与 `era-help` / `era-guide` 的 `/` 菜单实测同一注册上下文）。
 - 宿主处于 Developer Preview，接口与 preset 配置仍可能调整；兼容范围以 `engines.dsh`（`>=0.2.0 <0.4.0`）为准。
+
+## 鸣谢
+
+本插件依赖并参考了以下上游项目与内容来源，感谢各位作者的工作：
+
+| 项目 / 仓库 | 作者 | 在本插件中的角色 |
+|---|---|---|
+| [eraTW 画蛇又添足](https://gitgud.io/era-games-zh/touhou/eratw-sub-modding)（目标游戏本体） | qrchen、Dominare 及上游贡献者 | 领域适配目标：`era_*` 工具、结构告警与更新器围绕其 `develop` 分支 |
+| [emuera.sk.doc](https://github.com/qirchen421/emuera.sk.doc) | qrchen 及上游贡献者 | 内置 410 条指令手册快照与部分知识条目（CC BY-NC 4.0） |
+| Emuera（原版 / EM+EE / Skia 变体） | MinorShift（原版）、妊\|дﾟ)の中の人 等后续维护者 | 手册与内建名表所描述的引擎本体 |
+| [Emuera.EM / EE](https://gitlab.com/EvilMask/emuera.em) | EvilMask、Enter | `CALLSHARP` 插件目录 / `PluginManifest` 语义参照（仅行为重实现，未复制源码） |
+| [emuera-lsp](https://github.com/Poboking/emuera-lsp) | Poboking、Yuuki-Okincy | 内建函数 / 语句名表兜底（MIT） |
+| [erabasic-analyze](https://github.com/udonko777/erabasic-analyze) | udonko777 | 块嵌套配对告警规则来源（MIT OR Apache-2.0） |
+| [mitnc](https://github.com/the-shop/mitnc) | the-shop | 本插件代码许可 MITNC-1.1 的许可文本来源 |
+| [DeepSeek Harness（dsh）](https://github.com/deepseek-ai/deepseek-harness) | deepseek-ai | 插件宿主平台与工具契约 |
+| ERA_TW 实用向简易代码教程、纸蛇冰沙教程、FES_ 实用进阶、eraTW 目录 FAQ | OwO、纸蛇冰沙、FES_ 等各教程作者 | 引导与教程内容的参考来源（摘要与出处见 [`NOTICE-guide.md`](./NOTICE-guide.md)） |
+
+各上游的仓库地址、锚定 commit、许可与跟进方式统一登记于工作区知识库 `20-上游与引用源清单.md`（非分发内容，不随包发布）。
 
 ## 相关项目
 

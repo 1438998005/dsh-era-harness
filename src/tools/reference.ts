@@ -1,7 +1,7 @@
 /**
  * `era_reference` and `era_search_reference`: the offline Emuera command manual.
  *
- * The bundled snapshot covers 404 entries / 725 names from emuera.sk.doc
+ * The bundled snapshot covers 410 entries / 740 names from emuera.sk.doc
  * (CC BY-NC 4.0 — see NOTICE-reference.md) and never goes online. Output is
  * bounded: one entry's body is capped at 4,000 chars upstream, a search returns
  * at most `limit` hits, and the name catalog is truncated to its first 300 names.
@@ -98,7 +98,7 @@ export function registerReferenceTools(ctx: Context, _config: Config): void {
     description:
       '按名字查一条 Emuera 指令 / 预处理器 / 语法条目的完整说明：签名、参数、返回值、'
       + '引入引擎、语义与示例。名字大小写不敏感，带不带 #/@ 前缀都行（LOCALSIZE = #LOCALSIZE）。'
-      + '内置 404 条快照（emuera.sk.doc，非上游全量），完全离线；快照未收的内建名字由 emuera-lsp（MIT）内建表确认是函数还是语句，并给出返回类型与参数个数。写 EraBasic 前不确定参数顺序、'
+      + '内置 410 条快照（emuera.sk.doc，非上游全量），完全离线；快照未收的内建名字由 emuera-lsp（MIT）内建表确认是函数还是语句，并给出返回类型与参数个数。写 EraBasic 前不确定参数顺序、'
       + '位置规则或哪个引擎才有，就先查这里；找不到时它会给出相近名字。',
     parameters: {
       name: { type: 'string', required: true, description: '指令名，如 SETCOLOR、LOCALSIZE、#DIM；不要带参数列表' },

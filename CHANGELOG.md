@@ -133,6 +133,34 @@ published yet. The repository was initialized on 2026-12-13.
   修复后复验：四套皮肤遮罩实测色正确、工作台五板块（含上手指南列表/文章）逐页审计最低 4.72 / 0 失败、
   切换器键盘焦点与隔离回归通过、0 控制台错误。
 
+### 参考数据增量同步（2027-01-01 追加，随 0.3.0 发布）
+
+> 只动 `src/domain/reference/data/` 的数据与相关文案 / 计数 / 声明，不改工具行为与版本号；
+> 上游锚点 `41451be6`（2026-10-27 初版快照）→ `ab05a985`（2026-12-29，2027-01-01 抓取核对）。
+
+- **新增 6 条**：`AUDIO_BUS` / `AUDIO_BUS_QUERY` / `AUDIO_CTL` / `AUDIO_DUCK` / `AUDIO_PLAY` /
+  `AUDIO_QUERY`（上游 EWP audio v1 接口页，`engines: ['skia']`，按字母序插于 ASSERT 与 AWAIT 之间）。
+- **更新 5 条目**：`VARSET`（下标个数与角色维 warning）、`THROW`（`@BEFORE_THROW` 联动 warning＋
+  脚本侧运用要点 note）、`Emuera/system_flow`（错误处理运用要点引用块）、`Emuera/HTML_PRINT#DIV`
+  与 `tutorial/html-syntax`（`<div>` 嵌套 4 层 / `row` 横排 / `gap` / 自动高度与块占位 /
+  相邻边框共享 / `&nbsp;` 等，对应上游 `fdef6fe5` / `15c31c5d` / `8d87958b` / `a056cc4b`）。
+- **规模**：404 → **410 条**、725 → **740 个原始名字**（可解析 701 → 716）；`REFERENCE_SOURCE_SHA` /
+  `REFERENCE_FETCHED_AT` 同步；11 个 part 头注释与 `NOTICE-reference.md` 增量小节同步。
+- **老快照转换缺陷修复（与兄弟项目 era-harness-core 的生成数据交叉验证发现）**：
+  - `MATH_EXTENSION`：老生成器只解析第一张签名表，缺三角/端数处理 9 个 Skia 函数的签名行与
+    可检索名（`SIN` / `COS` / `TAN` / `ASIN` / `ACOS` / `ATAN` / `FLOOR` / `CEIL` / `ROUND`），
+    body 还残留两张简化表格——已补齐 13 行签名 / 14 个名字并清理 body（该页在 41451be6→ab05a985
+    之间无上游变更，属历史转换缺陷）；
+  - `tutorial/event-functions`：正文的「标题相关系统函数表」被误解析成签名（`params` 里是说明文）
+    且从 body 误删——已清空签名并补回表格（保留 dsh 侧既有的引擎源码片段脱敏占位）。
+- **文案与文档**：`era_reference` 工具描述、上手指南文章、鸣谢注记、`manual-groups` 头注释中的
+  快照数字同步为 410/740；包内 `README.md` 数字行与新增「鸣谢」节；`RELEASE_NOTES.md` /
+  `NOTICE-guide.md` 数字行。
+- **测试**：`test/reference.test.ts` 计数断言 410 / 740 /「410 条」；`test/reference-builtins.test.ts`
+  兜底例子中 `ROUND` 已进快照（`EXPOMENT`/`EXPONENT` 并存），换用 `EXPONENT` / `ADDSPCHARA`；
+  总测试数仍 471。
+- **兄弟交叉验证**：与 `era-harness-core`（同锚点 ab05a985 的独立生成实现，`packages/era-harness-core/src/reference/data/`）全量比对：条目集 410=410 完全一致、名字索引 740=740 完全一致、首签名逐条一致；summary 仅 DIV 条目摘要措辞差异（非错误）；body 差异为两条转换管线风格（图标 `[Skia]` 前缀、脱敏占位 vs 源码行号引用）所致，内容均忠实上游。
+
 ## 0.2.0 - 2026-12-23
 
 > 本版本记录「引导与教程 + Client 插件 UI + 三项大工程（裁剪版）」、发布前的系统性代码审查与

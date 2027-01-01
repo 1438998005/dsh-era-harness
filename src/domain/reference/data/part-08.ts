@@ -1,7 +1,7 @@
 // 上游离线文档快照；发布前仅清理失效的本机绝对路径链接。
 //
 // 数据来源：https://github.com/qirchen421/emuera.sk.doc  docs/Reference、docs/Emuera、docs/tutorial/*.zh.md
-// 上游版本：41451be6091363e37ed066aaf04416decbf0127f
+// 上游版本：ab05a9852c744b5632c2c25058ea6e11f9465b7d（2027-01-01 增量：AUDIO_* 6 条新增；VARSET / THROW / system_flow / HTML_PRINT#DIV / html-syntax 更新；其余内容仍为 41451be6 快照）
 // 许可：CC BY-NC 4.0（http://creativecommons.org/licenses/by-nc/4.0/）
 //       与本仓库代码的 MITNC-1.1 分开管理，见 NOTICE-reference.md
 import type { ReferenceEntry } from '../types.ts';

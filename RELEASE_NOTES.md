@@ -107,7 +107,7 @@
 - `CALLSHARP` 插件方法解析是静态启发式：只读带 `PluginManifest` 的插件 DLL 元数据，注册名不
   来自类名的插件可能仍报未解析（安全方向）；不加载/不执行第三方 DLL。
 - `era_reference` 的内建表兜底只覆盖 emuera-lsp 的 core-vm 注册表（331 函数 / 315 语句名），
-  不含 EM+EE 扩展指令与文档正文；参考数据仍是 404 条精选快照。
+  不含 EM+EE 扩展指令与文档正文；参考数据是 410 条精选快照（`emuera.sk.doc@ab05a985`）。
 - 一键更新 v1 不支持 `.zip`、分页目录树 API、窗口化合并与 `/era-update` 命令；
   GitGud 源只走 `archive.tar.gz` 端点。
 - npm 包 `dsh-era-harness` **尚未发布**；当前公开渠道是 GitHub Release tarball。

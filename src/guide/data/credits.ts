@@ -36,7 +36,7 @@ export const GUIDE_CREDITS: readonly CreditEntry[] = [
   {
     id: 'emuera-sk-doc',
     label: 'emuera.sk.doc 离线指令快照（CC BY-NC 4.0）',
-    note: '内嵌的 404 条指令说明沿用其许可与署名，见仓库 NOTICE-reference.md。',
+    note: '内嵌的 410 条指令说明沿用其许可与署名，见仓库 NOTICE-reference.md。',
   },
   {
     id: 'dsh-source',
