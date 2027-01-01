@@ -52,6 +52,17 @@
   `--era-faint` 并把 `--era-dimmed` 对齐到 faint，所有文字-背景配对 ≥ 4.5；激活 chip 计数不再做
   透明度淡化（原先在 `reimu-day` 上仅 4.02）；存储写入失败时内存中的皮肤选择优先于旧存储值。
 
+### 参考数据与鸣谢（2027-01-01）
+
+- 离线指令快照从 `emuera.sk.doc@41451be6` 增量同步到 **`ab05a985`**（2027-01-01）：新增 6 条 `AUDIO_*`（skia）指令，更新 `VARSET` / `THROW` / `Emuera/system_flow` / `Emuera/HTML_PRINT#DIV` / `tutorial/html-syntax`；规模 **410 条 / 740 个原始名字（716 可解析）**。
+- 借兄弟项目 `era-harness-core` 同锚点快照全量交叉验证，修复 2 处老快照转换缺陷：`MATH_EXTENSION` 补齐 9 个 Skia 数学函数（14 名字 / 13 签名）、`tutorial/event-functions` 清空误解析签名并补回标题系统函数表；`ROUND` 已进快照，兜底例子换用 `EXPONENT` / `ADDSPCHARA`。
+- `README.md` 新增「鸣谢」节，登记 eraTW 本体、emuera.sk.doc、Emuera 各变体与工具链的上游仓库与作者。
+
+### 宿主兼容性跟进（2027-01-01）
+
+- 正式跟进 dsh `0.4.0-rc.2`：`engines.dsh` 放宽为 `>=0.2.0 <0.5.0`；peerDeps `cordis ~4.3.0` / `dsh-tools 0.4.0-rc.2` / `schemastery ~3.21.0`，devDeps 九个 `@deepseek-ai/dsh-*` 包同步 `0.4.0-rc.2`。类型层 strict 全量 0 错误、隔离宿主实测加载零告警。
+- `tsconfig.json` 的 `skipLibCheck` 由 `false` 改 `true`：上游 `@deepseek-ai/dsh-llm` 0.4.0-rc.2 的 `.d.ts` 自带 TS2308（`MessageSourceMap` 双源导出），上游缺陷不应阻塞本包编译；本包源码检查不受影响，上游修复后可改回。
+
 ### 改进与修复
 
 - 修复 `era_symbols` 在含插件 DLL 的工程上把 `CALLSHARP` 方法全部误报为死引用的问题。
@@ -61,7 +72,7 @@
   `bracket` / `logical` 保留）。
 - 更正 `README.md` 已知限制：插件 DLL 扫描每次构建都会重新执行（不进逐文件缓存），替换或新增
   插件 DLL 后无需 `refresh` 即在下次调用生效。
-- 代码许可由 MIT-NC 升级为 **MITNC-1.1**（MIT + No Capture，SPDX `LicenseRef-MITNC-1.1`；source-available，非 OSI 开源）；`engines.dsh` 保持 `>=0.2.0 <0.4.0`。
+- 代码许可由 MIT-NC 升级为 **MITNC-1.1**（MIT + No Capture，SPDX `LicenseRef-MITNC-1.1`；source-available，非 OSI 开源）；`engines.dsh` 放宽至 `>=0.2.0 <0.5.0` 并对齐 dsh 0.4.0-rc.2。
 
 ### 验证
 
@@ -100,7 +111,7 @@
 
 ## 前提与限制
 
-- dsh `>=0.2.0 <0.4.0`；已在 `0.3.0-rc.2` 上验证（2026-12-14）。
+- dsh `>=0.2.0 <0.5.0`；已在 `0.3.0-rc.2` 与 `0.4.0-rc.2` 上验证（2026-12-14 / 2027-01-01）。
 - Windows 10/11 为完整支持；`era_selftest` 的隐藏窗口和 `era_game_start` 需要本机
   `Emuera.exe`。只读、编辑、符号、日志与 Client UI 不依赖特定游戏引擎。
 - 需要自备 eraTW / Emuera 工程；插件不附带游戏本体或引擎，也不携带游戏脚本正文或素材。
