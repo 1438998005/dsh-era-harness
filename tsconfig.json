@@ -13,7 +13,11 @@
     "sourceMap": true,
     "outDir": "lib",
     "rootDir": "src",
-    "skipLibCheck": false,
+    // 2027-01-01 由 false 改 true：dsh 0.4.0-rc.2 起 @deepseek-ai/dsh-llm 的 .d.ts
+    // 自带 TS2308（MessageSourceMap 在 types.ts 与 message.ts 双源导出），
+    // 上游缺陷不应阻塞本包编译；本包 src 的类型检查不受 skipLibCheck 影响。
+    // 上游修复后可改回 false（届时重跑三件套验证）。
+    "skipLibCheck": true,
     "erasableSyntaxOnly": true,
     "allowImportingTsExtensions": true,
     "rewriteRelativeImportExtensions": true,

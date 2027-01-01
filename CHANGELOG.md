@@ -161,6 +161,14 @@ published yet. The repository was initialized on 2026-12-13.
   总测试数仍 471。
 - **兄弟交叉验证**：与 `era-harness-core`（同锚点 ab05a985 的独立生成实现，`packages/era-harness-core/src/reference/data/`）全量比对：条目集 410=410 完全一致、名字索引 740=740 完全一致、首签名逐条一致；summary 仅 DIV 条目摘要措辞差异（非错误）；body 差异为两条转换管线风格（图标 `[Skia]` 前缀、脱敏占位 vs 源码行号引用）所致，内容均忠实上游。
 
+### 宿主兼容性跟进 dsh 0.4.0-rc.2（2027-01-01 追加，随 0.3.0 发布）
+
+- **版本声明抬升**（用户拍板）：`engines.dsh` `>=0.2.0 <0.4.0` → **`>=0.2.0 <0.5.0`**；peerDeps `@deepseek-ai/cordis` `~4.2.0`→`~4.3.0`、`@deepseek-ai/dsh-tools` `0.3.0-rc.2`→`0.4.0-rc.2`、`@deepseek-ai/schemastery` `~3.20.0`→`~3.21.0`；devDeps 九个 `@deepseek-ai/dsh-*` 包同步 `0.4.0-rc.2`。与宿主 0.4.0-rc.2 的实际共享库版本对齐，npm install 0 peer 冲突。
+- **兼容性核查（先于改动完成）**：类型层——9 个 0.4.0-rc.2 系包类型对插件 src+test 跑 strict 全量 `tsc --noEmit` **0 错误**；行为层——隔离 `DSH_HOME` + `dsh 0.4.0-rc.2 web --patch` 实测 host half（23 工具）激活正常、client half 零告警、HTTP 鉴权路由正常。插件 import 面不受 0.4.0 破坏性变更（PTC/agents.create/Forge/MessageSourceMap/TS7.1）影响。
+- **`skipLibCheck` 改 `true`**（`tsconfig.json`，client 编译本就是 true）：上游 `@deepseek-ai/dsh-llm` 0.4.0-rc.2 的 `.d.ts` 自带 TS2308（`MessageSourceMap` 在 `types.ts` 与 `message.ts` 双源导出，`export *` 撞名，0.4.1-alpha.2 仍未修），上游缺陷不应阻塞本包编译；本包 `src` 类型检查不受影响。上游修复后可改回并重跑三件套。
+- **验证**：`npm run typecheck` 0 错误；`npm test` **471 tests / 466 pass / 5 skipped / 0 fail / 100 suites**；`npm run build` 40 modules / 255,432 bytes。
+- 事实登记 `知识库/06` §6.0（0.4.0-rc.2 快照 + 兼容性核查小节）、`知识库/20` §20.7。
+
 ## 0.2.0 - 2026-12-23
 
 > 本版本记录「引导与教程 + Client 插件 UI + 三项大工程（裁剪版）」、发布前的系统性代码审查与

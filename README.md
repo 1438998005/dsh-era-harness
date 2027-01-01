@@ -6,7 +6,7 @@
 |---|---|
 | 源码版本 | `0.3.0`（2026-12-28） |
 | 公开 Release | GitHub 最新已发布 `v0.2.0`（资产 `dsh-era-harness-0.2.0.tgz`）；`v0.3.0` 已完成本地发布准备，推送 tag `v0.3.0` 后由 GitHub Actions 生成 `dsh-era-harness-0.3.0.tgz` |
-| 宿主 | DeepSeek Harness 桌面版 / `npx @deepseek-ai/dsh`；`engines.dsh` 为 `>=0.2.0 <0.4.0`（开发依赖与端到端走查锚定 `0.3.0-rc.2`，2026-12-14；本机桌面版已到 `0.3.0-rc.5`，2026-12-28 核对） |
+| 宿主 | DeepSeek Harness 桌面版 / `npx @deepseek-ai/dsh`；`engines.dsh` 为 `>=0.2.0 <0.5.0`（开发依赖与端到端走查锚定 `0.4.0-rc.2`，2027-01-01；本机桌面版同日已到 `0.4.0-rc.2`，兼容性核查通过：类型层 strict 全量 0 错误 + 隔离宿主实测加载零告警） |
 | 目标工程 | Emuera / ERABASIC 工程，兼容 eraTW 4.981 画蛇添足版等 eraTW 系项目 |
 | 代码许可 | **MITNC-1.1**（MIT + No Capture，SPDX `LicenseRef-MITNC-1.1`，source-available 非 OSI 开源）；数据与第三方组件分层声明，见[许可与第三方声明](#许可与第三方声明) |
 | 验证状态 | `npm run typecheck` 0 错误；`npm test` 471 例 / 466 通过 / 5 跳过 / 0 失败 / 100 suites（跳过项为 2 条需 `ERATW_GAMEDIR` 的语料闸 + 3 条 Windows 符号链接权限用例） |
@@ -540,7 +540,7 @@ npm pack --dry-run --json
 npm pack
 ```
 
-从 GitHub Release 安装时，dsh 会按 `engines.dsh`（`>=0.2.0 <0.4.0`）检查兼容性，并以精确版本写入 profile。Git 源码安装必须固定到完整 40 位 commit，且需要作者提供 `prepare`、用户开启 `allowBuilds`；当前不作为推荐路径。版本号见 `package.json`（`0.3.0`），变更记录见 [`CHANGELOG.md`](./CHANGELOG.md)。
+从 GitHub Release 安装时，dsh 会按 `engines.dsh`（`>=0.2.0 <0.5.0`）检查兼容性，并以精确版本写入 profile。Git 源码安装必须固定到完整 40 位 commit，且需要作者提供 `prepare`、用户开启 `allowBuilds`；当前不作为推荐路径。版本号见 `package.json`（`0.3.0`），变更记录见 [`CHANGELOG.md`](./CHANGELOG.md)。
 
 ## 许可与第三方声明
 
@@ -587,7 +587,7 @@ npm pack
 - 一键更新 v1 不支持 `.zip` 离线包、分页目录树 API 或窗口化合并；GitGud 源只走 `archive.tar.gz` 端点。`/era-update` 命令未实现，Era 工作台「游戏更新」板块改为填入提示词让 AI 调 `era_update_check`。
 - 更新器首次在无 baseline 的已有工程上检查时，本地已有且与上游不同的文件会按 `local-created` 冲突列出，需要逐项裁决或用 `resolutions` 解决；先在空目录/临时副本上验收最稳。
 - 全局记忆与专属知识库的提示段只在 Era 三 preset 的工具行作用域内注册（`systemPrompt.section`）；provider 的输出、截断与关闭开关由单元测试覆盖，作用域遵循宿主 `ScopedLayers`（与 `era-help` / `era-guide` 的 `/` 菜单实测同一注册上下文）。
-- 宿主处于 Developer Preview，接口与 preset 配置仍可能调整；兼容范围以 `engines.dsh`（`>=0.2.0 <0.4.0`）为准。
+- 宿主处于 Developer Preview，接口与 preset 配置仍可能调整；兼容范围以 `engines.dsh`（`>=0.2.0 <0.5.0`）为准。
 
 ## 鸣谢
 
