@@ -9,7 +9,9 @@ import { GUIDE_EXAMPLES } from '../guide/data/index.ts'
 import { openGuideTab } from './dsh.ts'
 import { useIsEra } from './gate.ts'
 import { color } from './styles.ts'
+import { WorkspaceGlyph } from './ui/icons.ts'
 import { describePrefill, prefillFromProps, useDraftState } from './ui/useDraft.ts'
+import { useEraSkinSurface } from './ui/useEraSkin.ts'
 
 const HERO_EXAMPLE_IDS = ['read-structure', 'make-kojo', 'diagnose-log'] as const
 const HERO_EXAMPLE_SHORT: Record<(typeof HERO_EXAMPLE_IDS)[number], string> = {
@@ -18,28 +20,9 @@ const HERO_EXAMPLE_SHORT: Record<(typeof HERO_EXAMPLE_IDS)[number], string> = {
   'diagnose-log': '看日志',
 }
 
-function WorkspaceGlyph(): React.ReactElement {
-  return React.createElement('svg', {
-    width: 12,
-    height: 12,
-    viewBox: '0 0 24 24',
-    fill: 'none',
-    stroke: 'currentColor',
-    strokeWidth: 2,
-    strokeLinecap: 'round',
-    strokeLinejoin: 'round',
-    'aria-hidden': 'true',
-    style: { display: 'block', flex: 'none' },
-  },
-    React.createElement('path', { d: 'M4 4h7v7H4z' }),
-    React.createElement('path', { d: 'M13 4h7v7h-7z' }),
-    React.createElement('path', { d: 'M4 13h7v7H4z' }),
-    React.createElement('path', { d: 'M13 13h7v7h-7z' }),
-  )
-}
-
 function HeroOptionsInner(props: Record<string, unknown>): React.ReactElement {
   const draftState = useDraftState(props)
+  useEraSkinSurface()
   const [notice, setNotice] = useState('')
   const examples = HERO_EXAMPLE_IDS
     .map(id => GUIDE_EXAMPLES.find(example => example.id === id))
@@ -70,7 +53,7 @@ function HeroOptionsInner(props: Record<string, unknown>): React.ReactElement {
       title: '打开右栏「Era 工作台」：上手指南、专属知识库、全局记忆、游戏更新',
       onClick: () => { openGuideTab() },
       style: { height: 25, fontSize: 11.5 },
-    }, React.createElement(WorkspaceGlyph), 'Era 工作台'),
+    }, React.createElement(WorkspaceGlyph, { size: 12 }), 'Era 工作台'),
     React.createElement('span', { className: 'era-hero-sep', 'aria-hidden': 'true' }),
     ...examples.map(example => React.createElement('button', {
       key: example.id,

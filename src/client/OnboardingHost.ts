@@ -19,9 +19,11 @@ import {
   subscribeOnboarding,
 } from './storage.ts'
 import { prefillFromProps, useDraftState } from './ui/useDraft.ts'
+import { useEraSkinSurface } from './ui/useEraSkin.ts'
 
 function OnboardingHostInner(props: Record<string, unknown> & { __eraPreset?: EraPresetId }): React.ReactElement {
   const draftState = useDraftState(props)
+  useEraSkinSurface()
   const [open, setOpen] = useState(false)
   const [mode, setMode] = useState<OnboardingMode>('auto')
   const openRef = useRef(false)

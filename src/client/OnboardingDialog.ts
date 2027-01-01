@@ -9,8 +9,11 @@ import { createPortal } from 'react-dom'
 import type { CSSProperties, ReactNode } from 'react'
 import { GUIDE_EXAMPLES } from '../guide/data/index.ts'
 import { ERA_PRESET_INFO, ERA_PRESET_IDS, type EraPresetId } from './gate.ts'
+import { ERA_SKIN_IDS, ERA_SKIN_INFO } from './skin.ts'
 import { badgeStyle, color, font, radius } from './styles.ts'
+import { EraBrandMark } from './ui/EraBrandMark.ts'
 import { EraBadge, EraButton } from './ui/primitives.ts'
+import { useEraSkinControl } from './ui/useEraSkin.ts'
 
 export type OnboardingMode = 'auto' | 'forced'
 
@@ -40,7 +43,7 @@ const inlineCode: CSSProperties = {
 function BadgePill(props: { children?: ReactNode; tone?: 'default' | 'accent' }): React.ReactElement {
   return React.createElement(EraBadge, {
     style: props.tone === 'accent'
-      ? { background: color.accentSoft, color: color.accent, fontWeight: 600 }
+      ? { background: color.accentSoft, color: color.accentInk, fontWeight: 600 }
       : { background: color.bgLayer2, color: color.textSecondary },
   }, props.children)
 }
@@ -164,6 +167,7 @@ export function OnboardingDialog(props: OnboardingDialogProps): React.ReactEleme
   const backdropRef = useRef<HTMLDivElement | null>(null)
   const onDismissRef = useRef(onDismiss)
   onDismissRef.current = onDismiss
+  const { skin, pickSkin } = useEraSkinControl()
 
   useEffect(() => {
     if (!open) return
@@ -340,7 +344,7 @@ export function OnboardingDialog(props: OnboardingDialogProps): React.ReactEleme
       },
         React.createElement('div', { style: { display: 'flex', alignItems: 'center', gap: 6, fontWeight: 600, fontSize: 13 } },
           example.title,
-          React.createElement('span', { style: { marginLeft: 'auto', fontSize: 10.5, color: color.accent, fontWeight: 500 } }, '填入输入框 →'),
+          React.createElement('span', { style: { marginLeft: 'auto', fontSize: 10.5, color: color.accentInk, fontWeight: 500 } }, '填入输入框 →'),
         ),
         React.createElement('div', { style: { fontSize: 12, color: color.textSecondary, lineHeight: 1.55 } }, example.text),
         example.note !== undefined
@@ -357,6 +361,9 @@ export function OnboardingDialog(props: OnboardingDialogProps): React.ReactEleme
     ref: backdropRef,
     'data-era-onboarding': 'true',
     role: 'presentation',
+    // The backdrop is a direct child of <body>; it needs `.era-ui` so
+    // `--era-mask` (and other skin tokens) resolve for the dimming layer.
+    className: 'era-ui',
     onMouseDown: (event: React.MouseEvent<HTMLDivElement>) => {
       if (event.target === event.currentTarget) onDismiss()
     },
@@ -390,7 +397,7 @@ export function OnboardingDialog(props: OnboardingDialogProps): React.ReactEleme
         color: color.textPrimary,
         border: `1px solid ${color.border2}`,
         borderRadius: radius.xl,
-        boxShadow: '0 24px 70px rgba(0,0,0,0.35)',
+        boxShadow: 'var(--era-shadow-dialog)',
         fontFamily: font.family,
         fontSize: 13,
         outline: 'none',
@@ -408,7 +415,7 @@ export function OnboardingDialog(props: OnboardingDialogProps): React.ReactEleme
           background: `linear-gradient(180deg, color-mix(in srgb, ${color.accent} 10%, transparent), transparent)`,
         },
       },
-        React.createElement('div', { className: 'era-brand-mark', 'aria-hidden': 'true' }, 'E'),
+        React.createElement(EraBrandMark, { skin }),
         React.createElement('div', { style: { display: 'flex', flexDirection: 'column', gap: 2, minWidth: 0, flex: 1 } },
           React.createElement('div', { style: { display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' } },
             React.createElement('span', { style: { fontSize: 15, fontWeight: 700 } }, `Era 第一次见面 · ${stepTitle}`),
@@ -465,6 +472,18 @@ export function OnboardingDialog(props: OnboardingDialogProps): React.ReactEleme
           flexWrap: 'wrap',
         },
       },
+        React.createElement('div', { className: 'era-onboarding-skin-row', 'data-era-skin-row': 'true' },
+          React.createElement('span', { className: 'era-onboarding-skin-label' }, '外观'),
+          ...ERA_SKIN_IDS.map(id => React.createElement('button', {
+            key: id,
+            type: 'button',
+            className: 'era-chip',
+            'data-active': skin === id,
+            'aria-pressed': skin === id,
+            'data-era-action': `onboarding-skin-${id}`,
+            onClick: () => { pickSkin(id) },
+          }, ERA_SKIN_INFO[id].label)),
+        ),
         React.createElement(EraButton, { variant: 'ghost', onClick: onDismiss, style: { height: 28, fontSize: 12 } }, '以后再说'),
         React.createElement('div', { style: { flex: 1 } }),
         step > 0

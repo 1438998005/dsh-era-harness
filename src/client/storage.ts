@@ -38,7 +38,8 @@ export function subscribeOnboarding(listener: () => void): () => void {
   return () => { listeners.delete(listener) }
 }
 
-function defaultStorage(): StorageLike | undefined {
+/** Safe access to the browser localStorage (undefined when blocked or absent). */
+export function defaultStorage(): StorageLike | undefined {
   try {
     const candidate = (globalThis as { localStorage?: StorageLike }).localStorage
     if (candidate !== undefined && typeof candidate.getItem === 'function' && typeof candidate.setItem === 'function') {

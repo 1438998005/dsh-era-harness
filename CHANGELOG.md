@@ -2,9 +2,136 @@
 
 All notable changes to `dsh-era-harness` are recorded here.
 
-The project is at `0.2.0` (2026-12-23). Release tag `v0.2.0` is built and published by the
-tag-triggered GitHub Actions workflow as `dsh-era-harness-0.2.0.tgz`; the npm package is not
+The project is at `0.3.0` (2026-12-28). Release tag `v0.3.0` is built and published by the
+tag-triggered GitHub Actions workflow as `dsh-era-harness-0.3.0.tgz`; the npm package is not
 published yet. The repository was initialized on 2026-12-13.
+
+## 0.3.0 - 2026-12-28
+
+> 本版本在 `v0.2.0` 之后完成一次面向 Era 系列游戏插件/工具生态的外部审计，落地三项可复用的高价值
+> 能力（`CALLSHARP` 插件方法解析、内建名表兜底、块嵌套配对告警），并加固 ERB 写盘链路
+> （stale-source 守卫、写后回读校验、CP932 字节级 splice）。工具总数仍为 **23 个**（无新工具，
+> 扩展既有工具契约）；版本号 `0.3.0`；GitHub Release 由 tag `v0.3.0` 触发；npm 未发布。
+
+### Added
+
+- **`CALLSHARP` 插件方法解析（`era_symbols`）**：
+  - 引用类别新增 `sharp`（`CALLSHARP` 不再记作普通 `call`）；新增
+    `src/domain/symbols/plugins.ts`，每次构建**只读**扫描 `<gameRoot>/plugins`（或 `Plugins`）
+    顶层带 `PluginManifest` 标记的 DLL（单文件 ≤64 MB、最多 64 个，用 latin1 读字节，**不加载、
+    不执行**），从元数据字符串提取候选方法名（`FooMethod` → `FOO` 干名 ×「token 前缀 + 干名」
+    组合，上限 200,000；注册名按大小写不敏感匹配）；
+  - `era_symbols stats` 新增 `pluginDlls` / `pluginMethodCount` / `pluginDir` 字段，文本输出在有
+    插件时追加 `plugins: N DLL(s) in plugins/ · M CALLSHARP method name(s) indexed`；
+    `unresolved` / 命中插件候选名的 `CALLSHARP` 不再算死引用；`find` 区分「插件 DLL 提供」/
+    「引擎内建」/「未定义」三类原因；
+  - 目标工程（`Emuera_skiaV19.0.1_x64.exe`，4,752 个 `.erb/.erh`，`plugins/` 4 个带
+    `PluginManifest` 的 DLL）实测：`CALLSHARP` 死引用 **37 → 0**，总死引用 **69 → 32**（其余 32
+    条为该版本真实死引用）。
+- **内建名表兜底（`src/domain/reference/builtins.ts`）**：
+  - 只搬数据、不搬代码，来源 `Poboking/emuera-lsp`（MIT，commit `dfae8ee`）的
+    `builtins.tsv` / `opcodes.tsv`：`BUILTIN_FUNCTIONS` 331 个（返回类型 / 参数个数上下限）、
+    `BUILTIN_STATEMENTS` 315 个（语句别名 → 规范名）、`findBuiltin` / `describeBuiltin`；
+  - `era_reference` 输出新增 `builtin` 字段：快照未命中但命中内建表时给出「内建表确认：…」
+    （返回类型与参数个数，或规范语句名），并在文本提示快照不是上游全量；`era_search_reference`
+    零命中且查询为内建名时追加同款确认；目录视图加「内建表兜底」行；`era_symbols find` 对无 ERB
+    定义的内建名给出 note。快照命中时仍以 CC BY-NC 4.0 快照为准。
+- **块嵌套配对告警（`era_edit_erb` 结构告警，`src/domain/structure.ts`）**：
+  - `analyzeStructure` 新增 `mismatches: BlockMismatch[]`（`kind: 'mismatch' | 'stray' |
+    'unclosed'`，字段 `line` / `open` / `found` / `expected` / `label` / `message`），
+    `StructureWarning.kind` 新增 `'pair'`；栈式扫描能发现「计数平衡但交叉嵌套」「错闭词」
+    「杂散闭词」，并覆盖 `TRYCATCH` / `ENDTRYCATCH`（规则移植自 `udonko777/erabasic-analyze`，
+    MIT OR Apache-2.0，按 MIT 署名，commit `476f12a`）；
+  - 按「kind + 开词 + 闭词 + 标签」签名计数，只在编辑后**新增**配对问题时告警；同一标签已有
+    `block` 告警时不重复报；真实目标工程全量 4,752 文件配对问题为 0。
+- **写盘链路加固（`era_edit_erb` / `era_undo` 及其域模块）**：
+  - **stale-source 守卫**：`readTextFile` 返回已读字节的 `sha256`；`writeErbText` 接受
+    `expectedSha256`，写入前若文件已被他处改动则拒绝（`ERA_WRITE_STALE_SOURCE`）；
+  - **写后回读校验**：写入/撤销后从磁盘回读并比对字节；不一致时自动回滚（恢复备份或删除新建
+    文件）并报 `ERA_WRITE_VERIFY_FAILED`；`WriteOutcome` / `RestoreOutcome` 新增 `sha256` /
+    `verified`，工具输出与文本渲染（`verified: sha256 … (read back from disk)`）同步；
+  - **CP932 字节级 splice**：对 `decode → encode` 往返不稳定的 CP932 文件，按行切分原始字节，
+    只重编码实际改动的中间段，未改动行（含 NEC/IBM 重复映射字符）保持原始字节；无法安全映射时
+    fail-closed（`ERA_WRITE_ENCODING_DRIFT`）。
+- **第三方声明与文档**：新增 `NOTICE-erabasic-analyze.md`、`NOTICE-emuera-em.md`，在
+  `NOTICE-emuera-lsp.md` 追加内建名表数据节；`package.json` `files` 纳为 6 份 NOTICE；`README.md`
+  同步 `era_symbols` / `era_edit_erb` / `era_reference` / `era_search_reference` 说明、版权声明、
+  已知限制与分发文件列表。
+
+### Changed
+
+- **`era_symbols` 的 `CALLSHARP` 引用统计口径**：`CALLSHARP` 从 `call` 类移入新增的 `sharp`
+  类；`SymbolIndex` 新增 `pluginDir` / `pluginDlls` / `pluginMethods`（`pluginMethods?` 可选，
+  兼容手工构造的旧索引）。
+- **`era_edit_erb` 结果**：输出新增 `sha256`、`verified` 字段；结构告警的 `kind` 取值扩展为
+  `block | bracket | logical | pair`。
+- **`era_reference` 输出**：新增 `builtin` 字符串字段（快照命中时为空串）。
+- **插件 DLL 的扫描时机**：`scanPlugins` 在每次 `buildSymbolIndex` 时无条件重新执行（不进逐文件
+  缓存），替换或新增插件 DLL 后无需 `refresh` 即在下次 `era_symbols` 调用生效；`README.md` 已知
+  限制中此前的相反表述已更正。
+- 版本号 `0.2.0` → `0.3.0`；`engines.dsh` 保持 `>=0.2.0 <0.4.0` 不变；代码许可由自写的 MIT-NC 升级为 **MITNC-1.1**（MIT + No Capture，SPDX `LicenseRef-MITNC-1.1`；此前以 MIT-NC 发布的副本仍按原许可，v0.1.0 / v0.1.1 仍为 Apache-2.0）。
+
+### Tests（2026-12-28，前端改造前）
+
+- `npm run typecheck`：0 错误。
+- `npm test`：**451 tests / 446 pass / 5 skipped / 0 fail / 95 suites**（跳过项为 2 条
+  `ERATW_GAMEDIR` 语料闸 + 3 条 Windows 符号链接权限用例）。
+- 新增/扩展用例（+18）：`test/structure.test.ts` 追加 `describe('block pairing')` 8 例；
+  `test/symbols-extract.test.ts` 加 `CALLSHARP → sharp` 1 例；`test/symbols-index.test.ts` 加
+  `describe('CALLSHARP plugin methods')` 5 例（合成 DLL 字节）；新建
+  `test/reference-builtins.test.ts` 4 例；`test/write.test.ts`（+56 行）与 `test/undo.test.ts`
+  增写 stale-source、回读校验、CP932 字节保留与撤销校验断言。
+- 语料闸（`ERATW_GAMEDIR` 指向 `Emuera_skiaV19.0.1_x64.exe` 真实目标工程，4,752 个
+  `.erb/.erh`）：`test/corpus.test.ts`、`test/symbols-corpus.test.ts` 2/2 通过；全量配对问题 0。
+- `npm run build`：成功，`lib/client.js` 35 modules / 227,820 bytes。
+- `npm pack --dry-run`：450 个文件，包含预构建 `lib/`、`cordis.patch.yml`、`locale/zh.json` 与
+  六份 NOTICE（`reference` / `knowledge` / `emuera-lsp` / `erabasic-analyze` / `emuera-em` /
+  `guide`）。
+
+### 前端主题与皮肤（2027-01-01 追加，随 0.3.0 发布）
+
+> 仅改 `src/client/` 前端外观与对应测试，不动工具、审批、写盘与插槽门控；版本号仍为 `0.3.0`。
+
+- **token 分层（`src/client/styles.ts` 重写）**：`color` 对象全部改指 `--era-*`（保留宿主 `--dsw-alias-*` fallback），
+  新增 `accentInk` / `tagBg` / `tagFg` / `catBasics` / `catKojo` / `catSelf` / `catWorkflow` / `catFaq` / `dimmed`；
+  `.era-ui` 把 38 个 `--era-*` 语义变量映射到宿主 token（亮色派生 `--era-faint` / `--era-dimmed` / `--era-accent-ink` /
+  `--era-ok` / `--era-warn` / `--era-error` 用 `color-mix` 加深，暗色块只覆盖 12 个对比度敏感变量）；
+  新增 `--era-shadow-*` 阴影变量、`--era-brand-*` 品牌变量、`--era-mask`；`ERA_CSS` 改为具名导出供测试解析。
+- **角色皮肤系统（新增 `src/client/skin.ts`）**：`host`（默认，跟随宿主）/ `reimu-night`（博丽 · 朱夜）/
+  `reimu-day`（博丽 · 本殿白）/ `marisa-night`（魔理沙 · 星夜）；每套皮肤块显式写全 38 个 `--era-*` 并声明
+  `color-scheme`；`applyEraSkin` 同时写/移除 `<html>` 与 `<body>` 的 `data-era-skin`；存储键
+  `dsh-era-harness.skin.v1` 只存显式选择（选回 `host` 删除键，非法值回落 `host`，无 `document` 安全）；
+  新增 `acquireEraSkin()` 引用计数与 `src/client/ui/useEraSkin.ts`（`useEraSkinSurface` / `useEraSkinControl`）。
+- **品牌与图标**：新增 `src/client/ui/EraBrandMark.ts`（随皮肤切换的自绘 SVG 纹章：三横线 / 鸟居 / 星形，`host` 为中性标识）、
+  `src/client/ui/icons.ts`（21 个图标 path 从 `GuidePage.ts` 抽出，新增 `WorkspaceGlyph`）、
+  `src/client/ui/SkinSwitcher.ts`（顶栏皮肤按钮 + 下拉菜单，`data-era-action="skin-menu"` / `skin-<id>`，外部点击与 Esc 关闭）。
+  首启弹窗头部换用纹章、底部新增「外观」一行（四个 chip，`data-era-action="onboarding-skin-<id>"`）；工作台顶栏与总览文案改为「能力板块」、
+  统计改读 `SECTIONS.length`（5）。
+- **非 Era 模式隔离**：`index.ts` 激活时不写皮肤属性，属性只在 Era 会话表面挂载期间存在、卸载即清除；
+  全局槽 `DetailSection` / `ActivationNote` 根节点带 `data-era-skin="host"` 并被皮肤选择器 `:not([data-era-skin="host"])` 豁免。
+  切回标准模式后 `<html>`/`<body>` 无 `data-era-skin`、无 `.era-ui` 节点，存储保留，再进 Era 自动恢复。
+- **组件整理**：`GuidePage` / `OnboardingDialog` / `GuideButton` / `HeroOptions` / `GuideHint` / `DetailSection` 去掉本地图标与裸
+  `--dsw-` 类别色；accent 文字统一用 `--era-accent-ink`，强调色 `--era-accent` 只用于发光/软底/焦点；弹窗阴影走
+  `--era-shadow-dialog`；`storage.ts` 的 `defaultStorage()` 改为导出。
+- **测试**：新增 `test/theme.test.ts`（16 例）与 `test/fixtures/dsh-theme-tokens.json`（宿主 `0.3.0-rc.5` 亮/暗各 129 个已解析
+  token）；`test/client-helpers.test.ts` 断言 `color.brand/brandText/accent` 走 `--era-*`；`test/client-bundle.test.ts` 新增
+  bundle 含 `data-era-skin` / `--era-primary-bg` / `--era-accent-ink` / `reimu-night` 且不含 `label-on-color` / `brand-primary` 的断言。
+- **2027-01-01 代码审查修复（`知识库/09` #16–#20）**：
+  - 遮罩：首启弹窗遮罩挂 `className: 'era-ui'`，四套皮肤下 `--era-mask` 实测解析为各自遮罩色；
+  - 对比度：三套皮肤 `--era-faint` 调为 `#AD949E` / `#6F5963` / `#A29D91`，`--era-dimmed` 改为 `var(--era-faint)`；
+    对比度测试配对 34 → 41 组（补 `surface-2` / `surface-3` / `accent-soft` 与 `dimmed` 配对）；
+    另修激活 chip 计数 `opacity: 0.75` 导致的 `reimu-day` 4.02（改为继承色，并加源码守卫）；
+  - 变量分层：`radius.*` / `font.*` 改为先走 `--era-radius-*` / `--era-font` / `--era-mono`，`.era-ui` 补
+    `--era-radius-xs` / `--era-radius-panel`；
+  - 皮肤运行时：`readEraSkin` 内存选择优先于存储（写存储失败时本次会话仍生效），新增对应测试；
+  - 切换器：`SkinSwitcher` 重写键盘与焦点管理（打开聚焦当前项、↑/↓ 循环、Home/End、Esc 与选中后焦点归还触发按钮、
+    点击外部关闭、触发按钮 `aria-controls` 指向菜单 `id`）；
+  - 测试：`test/theme.test.ts` 16 → 20 例（新增 radius/font、内存优先、遮罩 `.era-ui`、激活 chip 计数守卫共 4 例）。
+- **验证（2027-01-01 修复后）**：`npm run typecheck` 0 错误；`npm test` **471 tests / 466 pass / 5 skipped / 0 fail / 100 suites**；
+  `npm run build` 成功（`lib/client.js` 40 modules / 255,432 bytes）；隔离 dsh `0.3.0-rc.2` Web + 无头 Chrome 走查
+  10 组主题界面实测对比度全部 ≥ 4.5（0 失败）、0 控制台错误，并验证 Era → 标准模式 → Era 的皮肤隔离与恢复；
+  修复后复验：四套皮肤遮罩实测色正确、工作台五板块（含上手指南列表/文章）逐页审计最低 4.72 / 0 失败、
+  切换器键盘焦点与隔离回归通过、0 控制台错误。
 
 ## 0.2.0 - 2026-12-23
 

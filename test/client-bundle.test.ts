@@ -90,6 +90,14 @@ describe('client bundle', () => {
     assert.ok(!/from ['"]node:/.test(source))
     assert.ok(!/require\(['"](fs|path|os|child_process|node:)/.test(source))
     assert.ok(!source.includes('__eraHarnessProbe'), 'probe code should be gone')
+    // Skin layer shipped in the bundle (see test/theme.test.ts for the full contract).
+    assert.ok(source.includes('data-era-skin'))
+    assert.ok(source.includes('--era-primary-bg'))
+    assert.ok(source.includes('dsh-era-harness.skin.v1'))
+    assert.ok(source.includes('--era-accent-ink'))
+    assert.ok(source.includes('reimu-night'))
+    assert.ok(!source.includes('--dsw-alias-label-on-color'))
+    assert.ok(!source.includes('--dsw-alias-brand-primary'))
   })
 
   test('apply registers the guide tab and only whitelisted session slots', async () => {

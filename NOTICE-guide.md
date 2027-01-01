@@ -19,7 +19,7 @@
 
 ## 许可与边界
 
-- 代码（含本模块的 TypeScript）为 **MIT-NC**（见仓库根 `LICENSE`）。
+- 代码（含本模块的 TypeScript）为 **MITNC-1.1**（MIT + No Capture，见仓库根 `LICENSE`）。
 - 指南内容不写死游戏或引擎版本号；涉及工程事实时提示「以现场 `ERB/DIM.ERH` / 引擎文件为准」。
 - 本包不携带游戏脚本正文、台词、图片、存档、教程原文或成人向素材。
 - 内容校验规则见 `src/guide/validate.ts` 与 `test/guide-data.test.ts`（id 唯一、引用存在、篇幅上限、

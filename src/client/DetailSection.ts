@@ -5,6 +5,7 @@
 
 import * as React from 'react'
 import { color, font, radius } from './styles.ts'
+import { EraBrandMark } from './ui/EraBrandMark.ts'
 
 const STEPS = [
   '启用本插件：插件页里确认 dsh-era-harness 已启用（本插件没有设置页）。',
@@ -18,6 +19,7 @@ export function DetailSection(props: Record<string, unknown>): React.ReactElemen
   if (subject?.kind !== 'bundle' || subject?.pkg?.name !== 'dsh-era-harness') return null
   return React.createElement('div', {
     'data-era-detail-section': 'true',
+    'data-era-skin': 'host',
     className: 'era-ui',
     style: {
       position: 'relative',
@@ -34,7 +36,7 @@ export function DetailSection(props: Record<string, unknown>): React.ReactElemen
     },
   },
     React.createElement('div', { style: { display: 'flex', alignItems: 'center', gap: 9, marginBottom: 10 } },
-      React.createElement('span', { className: 'era-brand-mark', 'aria-hidden': 'true' }, 'E'),
+      React.createElement(EraBrandMark),
       React.createElement('div', null,
         React.createElement('div', { style: { fontWeight: 700, fontSize: 14 } }, '怎么用（五分钟上手）'),
         React.createElement('div', { style: { fontSize: 11, color: color.textTertiary } }, '启用后去任意 Era 会话打开右栏「Era 工作台」'),

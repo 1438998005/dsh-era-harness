@@ -15,6 +15,7 @@ export function ActivationNote(props: Record<string, unknown>): React.ReactEleme
   const onOpenDetails = props.onOpenDetails as (() => void) | undefined
   return React.createElement('div', {
     'data-era-activation-note': 'true',
+    'data-era-skin': 'host',
     className: 'era-ui',
     style: {
       display: 'flex',

@@ -10,11 +10,13 @@ import { useIsEra } from './gate.ts'
 import { isOnboardingVisible, subscribeOnboardingVisible } from './onboardingState.ts'
 import { reopenOnboarding } from './storage.ts'
 import { badgeStyle, color, radius } from './styles.ts'
+import { useEraSkinSurface } from './ui/useEraSkin.ts'
 
 const HINT_MS = 8000
 
 function GuideHintInner(props: Record<string, unknown>): React.ReactElement | null {
   const sessionId = typeof props.sessionId === 'string' ? props.sessionId : ''
+  useEraSkinSurface()
   const [visible, setVisible] = useState(true)
   const [modalVisible, setModalVisible] = useState(isOnboardingVisible())
 
@@ -49,7 +51,7 @@ function GuideHintInner(props: Record<string, unknown>): React.ReactElement | nu
       lineHeight: 1.4,
     },
   },
-    React.createElement('span', { style: { ...badgeStyle, height: 17, fontSize: 10, background: color.accentSoft, color: color.accent, fontWeight: 600 } }, '新手引导'),
+    React.createElement('span', { style: { ...badgeStyle, height: 17, fontSize: 10, background: color.accentSoft, color: color.accentInk, fontWeight: 600 } }, '新手引导'),
     React.createElement('button', {
       type: 'button',
       'data-era-action': 'reopen-onboarding-hint',
@@ -61,7 +63,7 @@ function GuideHintInner(props: Record<string, unknown>): React.ReactElement | nu
         border: 'none',
         background: 'transparent',
         padding: 0,
-        color: color.accent,
+        color: color.accentInk,
         fontSize: 11,
         cursor: 'pointer',
         textDecoration: 'underline',

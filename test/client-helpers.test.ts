@@ -272,12 +272,16 @@ describe('markdown parser', () => {
 })
 
 describe('client design tokens', () => {
-  test('primary button pairs host primary fill with primary foreground', () => {
+  test('primary button pairs host primary fill with primary foreground via --era-*', () => {
+    assert.match(color.brand, /^var\(--era-primary-bg,/)
     assert.match(color.brand, /--dsw-alias-button-primary-fill/)
+    assert.match(color.brandText, /^var\(--era-primary-fg,/)
     assert.match(color.brandText, /--dsw-alias-label-primary-foreground/)
     assert.ok(!color.brandText.includes('--dsw-alias-label-on-color'), 'on-color is white in dark theme; should not be primary ink')
     assert.match(color.brandHover, /--dsw-alias-button-primary-hover/)
+    assert.match(color.accent, /^var\(--era-accent,/)
     assert.match(color.accent, /--dsw-alias-state-business-primary/)
+    assert.match(color.accentInk, /^var\(--era-accent-ink,/)
   })
 
   test('ensureEraStyles is safe outside a browser document', async () => {
