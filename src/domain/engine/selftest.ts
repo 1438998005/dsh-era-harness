@@ -42,6 +42,12 @@ export interface SelfTestSession {
   getHello(): { protocol?: number | undefined; version?: string | undefined } | undefined
   request(cmd: Record<string, unknown>, timeoutMs?: number): Promise<CliDebugEvent>
   waitForEvent(predicate: (event: CliDebugEvent) => boolean, timeoutMs: number): Promise<CliDebugEvent | undefined>
+  /** Optional epoch-aware wait: only accept events strictly newer than `afterSeq`. */
+  waitForEventAfter?(
+    predicate: (event: CliDebugEvent) => boolean,
+    afterSeq: number,
+    timeoutMs: number,
+  ): Promise<CliDebugEvent | undefined>
   recentOutput(maxBytes: number): string
   isExited(): boolean
   getExitCode(): number | null | undefined
@@ -113,6 +119,8 @@ export interface SelfTestReport {
   isolation?: SelfTestIsolation | undefined
   baseline?: BaselineComparison | undefined
   actions: string[]
+  /** Number of bounded retries after an action left both state and screen unchanged. */
+  retries?: number | undefined
   outputTail: string
   exitCode?: number | null | undefined
   killed: boolean
@@ -147,6 +155,7 @@ const MAX_STEPS = 200
 const MAX_DIAGNOSTICS = 50
 const MAX_ACTIONS = 20
 const MAX_OUTPUT_BYTES = 4_096
+const MAX_ACTION_RETRIES = 2
 
 function sleep(ms: number): Promise<void> {
   return new Promise(resolve => setTimeout(resolve, ms))
@@ -313,13 +322,60 @@ function stateField(result: CliDebugEvent | undefined, key: string): unknown {
   return result?.[key]
 }
 
+/** Signatures compared before and after an action to detect an ineffective input. */
+interface ActionSignatures {
+  state: string
+  screen: string
+}
+
+interface VerifyStats {
+  retries: number
+  unchanged: number
+}
+
+function stateSignatureOf(event: CliDebugEvent | undefined): string | undefined {
+  if (event === undefined) return undefined
+  const state = stateField(event, 'state')
+  if (typeof state !== 'string') return undefined
+  return `${state}|${stateField(event, 'isWaitInput') === true ? '1' : '0'}|${String(stateField(event, 'inputType') ?? '')}`
+}
+
+function screenSignatureOf(event: CliDebugEvent | undefined): string | undefined {
+  if (event === undefined) return undefined
+  const lines = stateField(event, 'lines')
+  if (!Array.isArray(lines)) return undefined
+  return lines.map(line => String(line)).join('\n')
+}
+
+function snapshotSignatures(
+  state: CliDebugEvent | undefined,
+  screen: CliDebugEvent | undefined,
+): ActionSignatures | undefined {
+  const stateSig = stateSignatureOf(state)
+  const screenSig = screenSignatureOf(screen)
+  if (stateSig === undefined || screenSig === undefined) return undefined
+  return { state: stateSig, screen: screenSig }
+}
+
+/** Both the waiting state AND the screen must be unchanged before a retry is justified. */
+function isUnchanged(before: ActionSignatures | undefined, after: ActionSignatures | undefined): boolean {
+  return before !== undefined
+    && after !== undefined
+    && before.state === after.state
+    && before.screen === after.screen
+}
+
 async function waitForExit(session: SelfTestSession, timeoutMs: number): Promise<boolean> {
   if (session.isExited()) return true
   if (session.waitForExit) {
+    let timer: NodeJS.Timeout | undefined
     const exited = await Promise.race([
       session.waitForExit().then(() => true),
-      sleep(timeoutMs).then(() => false),
+      new Promise<boolean>(resolve => {
+        timer = setTimeout(() => resolve(false), timeoutMs)
+      }),
     ])
+    if (timer !== undefined) clearTimeout(timer)
     return exited
   }
   const deadline = Date.now() + timeoutMs
@@ -361,7 +417,13 @@ async function checkReady(
 ): Promise<boolean> {
   const hello = session.getHello()
   addCheck(checks, '握手', hello !== undefined, hello === undefined ? '没有收到 hello' : `protocol=${hello.protocol ?? '?'}，version=${hello.version ?? '?'}`)
-  const ready = await session.waitForEvent(event => event.type === 'ready', Math.min(timeoutMs, 60_000))
+  const readyTimeout = Math.min(timeoutMs, 60_000)
+  const readyPredicate = (event: CliDebugEvent): boolean => event.type === 'ready'
+  // `ready` is a one-shot startup event: waiting from sequence 0 matches either
+  // the retained startup event or a fresh one through the epoch-aware API.
+  const ready = session.waitForEventAfter !== undefined
+    ? await session.waitForEventAfter(readyPredicate, 0, readyTimeout)
+    : await session.waitForEvent(readyPredicate, readyTimeout)
   addCheck(checks, '准备完成', ready !== undefined, ready === undefined ? '等待 ready 超时' : '收到 ready')
   if (ready !== undefined) pushAction(actions, 'ready')
   return hello !== undefined && ready !== undefined
@@ -450,14 +512,23 @@ async function smokeChecks(
   options: Required<Pick<SelfTestOptions, 'timeoutMs' | 'commandTimeoutMs'>>,
   checks: SelfTestCheck[],
   actions: string[],
+  verify: VerifyStats,
 ): Promise<void> {
   const buttonsResult = await safeRequest(session, { cmd: 'buttons' }, options.commandTimeoutMs, actions, 'buttons')
   const rawButtons = stateField(buttonsResult, 'buttons')
   const buttons = Array.isArray(rawButtons) ? rawButtons : []
 
+  const beforeState = await safeRequest(session, { cmd: 'state' }, options.commandTimeoutMs, actions, 'state before interaction')
+  const beforeScreen = await safeRequest(session, { cmd: 'screen', lines: 80 }, options.commandTimeoutMs, actions, 'screen before interaction')
+  const before = snapshotSignatures(beforeState, beforeScreen)
+
   let interacted = false
+  let actionCmd: Record<string, unknown> = { cmd: 'key', key: 'Enter' }
+  let actionLabel = 'key Enter'
   if (buttons.length > 0) {
-    const click = await safeRequest(session, { cmd: 'click', index: 0 }, options.commandTimeoutMs, actions, 'click 0')
+    actionCmd = { cmd: 'click', index: 0 }
+    actionLabel = 'click 0'
+    const click = await safeRequest(session, actionCmd, options.commandTimeoutMs, actions, actionLabel)
     interacted = click !== undefined
     if (!interacted) {
       const retryButtons = await safeRequest(session, { cmd: 'buttons' }, options.commandTimeoutMs, actions, 'buttons retry')
@@ -469,19 +540,38 @@ async function smokeChecks(
       }
     }
   } else {
-    const state = await safeRequest(session, { cmd: 'state' }, options.commandTimeoutMs, actions, 'state before input')
-    const action = interactionForState(state)
+    const action = interactionForState(beforeState)
+    actionCmd = action.cmd
+    actionLabel = action.label
     const result = await safeRequest(session, action.cmd, options.commandTimeoutMs, actions, action.label)
     interacted = result !== undefined
   }
 
+  let afterState = await safeRequest(session, { cmd: 'state' }, options.commandTimeoutMs, actions, 'state after interaction')
+  let afterScreen = await safeRequest(session, { cmd: 'screen', lines: 80 }, options.commandTimeoutMs, actions, 'screen after interaction')
+
+  if (interacted && before !== undefined) {
+    let unchanged = isUnchanged(before, snapshotSignatures(afterState, afterScreen))
+    for (let attempt = 1; attempt <= MAX_ACTION_RETRIES && unchanged; attempt += 1) {
+      verify.retries += 1
+      pushAction(actions, `note: 状态与画面均未变化，重试 ${actionLabel}（${attempt}/${MAX_ACTION_RETRIES}）`)
+      const retried = await safeRequest(session, actionCmd, options.commandTimeoutMs, actions, `${actionLabel} retry ${attempt}`)
+      if (retried === undefined) {
+        interacted = false
+        break
+      }
+      afterState = await safeRequest(session, { cmd: 'state' }, options.commandTimeoutMs, actions, `state after retry ${attempt}`)
+      afterScreen = await safeRequest(session, { cmd: 'screen', lines: 80 }, options.commandTimeoutMs, actions, `screen after retry ${attempt}`)
+      unchanged = isUnchanged(before, snapshotSignatures(afterState, afterScreen))
+    }
+    if (unchanged) verify.unchanged += 1
+  }
+
   addCheck(checks, '交互', interacted, interacted ? (buttons.length > 0 ? '点击按钮 0' : '发送输入/回车') : '点击与输入都失败')
 
-  const afterState = await safeRequest(session, { cmd: 'state' }, options.commandTimeoutMs, actions, 'state after interaction')
   const afterValue = stateField(afterState, 'state')
   addCheck(checks, '交互后 state', typeof afterValue === 'string', typeof afterValue === 'string' ? String(afterValue) : '没有状态字段')
 
-  const afterScreen = await safeRequest(session, { cmd: 'screen', lines: 80 }, options.commandTimeoutMs, actions, 'screen after interaction')
   const afterLines = stateField(afterScreen, 'lines')
   addCheck(checks, '交互后 screen', Array.isArray(afterLines), Array.isArray(afterLines) ? `${afterLines.length} 行` : 'screen 失败')
 
@@ -510,6 +600,7 @@ async function fuzzChecks(
   options: Required<Pick<SelfTestOptions, 'timeoutMs' | 'commandTimeoutMs'>>,
   checks: SelfTestCheck[],
   actions: string[],
+  verify: VerifyStats,
 ): Promise<void> {
   const random = mulberry32(seed)
   let completed = 0
@@ -528,22 +619,31 @@ async function fuzzChecks(
       buttons = Array.isArray(raw) ? raw : []
     }
 
+    const preState = await safeRequest(session, { cmd: 'state' }, options.commandTimeoutMs, actions, `state pre #${step}`)
+    const preScreen = await safeRequest(session, { cmd: 'screen', lines: 80 }, options.commandTimeoutMs, actions, `screen pre #${step}`)
+    const before = snapshotSignatures(preState, preScreen)
+
     let acted = false
+    let actionCmd: Record<string, unknown> | undefined
+    let actionLabel = ''
     if (buttons.length > 0 && random() < 0.55) {
       const index = Math.floor(random() * buttons.length)
-      const click = await safeRequest(session, { cmd: 'click', index }, options.commandTimeoutMs, actions, `click ${index}`)
+      actionCmd = { cmd: 'click', index }
+      actionLabel = `click ${index}`
+      const click = await safeRequest(session, actionCmd, options.commandTimeoutMs, actions, actionLabel)
       acted = click !== undefined
-    } else {
-      const state = await safeRequest(session, { cmd: 'state' }, options.commandTimeoutMs, actions, `state #${step}`)
-      if (state !== undefined) {
-        const action = interactionForState(state)
-        const result = await safeRequest(session, action.cmd, options.commandTimeoutMs, actions, `${action.label} #${step}`)
-        acted = result !== undefined
-      } else if (options.commandTimeoutMs > 0) {
-        const key = ['Enter', 'Space', 'Escape'][Math.floor(random() * 3)] ?? 'Enter'
-        const result = await safeRequest(session, { cmd: 'key', key }, options.commandTimeoutMs, actions, `key ${key} #${step}`)
-        acted = result !== undefined
-      }
+    } else if (preState !== undefined) {
+      const action = interactionForState(preState)
+      actionCmd = action.cmd
+      actionLabel = `${action.label} #${step}`
+      const result = await safeRequest(session, actionCmd, options.commandTimeoutMs, actions, actionLabel)
+      acted = result !== undefined
+    } else if (options.commandTimeoutMs > 0) {
+      const key = ['Enter', 'Space', 'Escape'][Math.floor(random() * 3)] ?? 'Enter'
+      actionCmd = { cmd: 'key', key }
+      actionLabel = `key ${key} #${step}`
+      const result = await safeRequest(session, actionCmd, options.commandTimeoutMs, actions, actionLabel)
+      acted = result !== undefined
     }
 
     if (!acted) {
@@ -554,8 +654,27 @@ async function fuzzChecks(
       }
     }
 
-    const after = await safeRequest(session, { cmd: 'state' }, options.commandTimeoutMs, actions, `state end #${step}`)
-    if (after === undefined && session.isExited()) {
+    let afterState = await safeRequest(session, { cmd: 'state' }, options.commandTimeoutMs, actions, `state end #${step}`)
+    let afterScreen = await safeRequest(session, { cmd: 'screen', lines: 80 }, options.commandTimeoutMs, actions, `screen end #${step}`)
+
+    if (acted && actionCmd !== undefined && before !== undefined) {
+      let unchanged = isUnchanged(before, snapshotSignatures(afterState, afterScreen))
+      for (let attempt = 1; attempt <= MAX_ACTION_RETRIES && unchanged; attempt += 1) {
+        verify.retries += 1
+        pushAction(actions, `note: 状态与画面均未变化，重试 ${actionLabel}（${attempt}/${MAX_ACTION_RETRIES}）`)
+        const retried = await safeRequest(session, actionCmd, options.commandTimeoutMs, actions, `${actionLabel} retry ${attempt}`)
+        if (retried === undefined) {
+          acted = false
+          break
+        }
+        afterState = await safeRequest(session, { cmd: 'state' }, options.commandTimeoutMs, actions, `state end retry ${attempt} #${step}`)
+        afterScreen = await safeRequest(session, { cmd: 'screen', lines: 80 }, options.commandTimeoutMs, actions, `screen end retry ${attempt} #${step}`)
+        unchanged = isUnchanged(before, snapshotSignatures(afterState, afterScreen))
+      }
+      if (unchanged) verify.unchanged += 1
+    }
+
+    if (afterState === undefined && session.isExited()) {
       earlyExit = true
       break
     }
@@ -728,6 +847,7 @@ export async function runSelfTest(session: SelfTestSession, options: SelfTestOpt
   const effective = { timeoutMs, commandTimeoutMs }
   const checks: SelfTestCheck[] = []
   const actions: string[] = []
+  const verify: VerifyStats = { retries: 0, unchanged: 0 }
   let parsed: LogSession | undefined
   let baseline: BaselineComparison | undefined
   let exitCode: number | null | undefined
@@ -769,9 +889,9 @@ export async function runSelfTest(session: SelfTestSession, options: SelfTestOpt
         const boot = await bootChecks(session, effective, checks, actions)
         parsed = boot.parsed
         if (boot.ready && scenario === 'smoke') {
-          await smokeChecks(session, effective, checks, actions)
+          await smokeChecks(session, effective, checks, actions, verify)
         } else if (boot.ready && scenario === 'fuzz') {
-          await fuzzChecks(session, clampSteps(options.steps), options.seed ?? 1, effective, checks, actions)
+          await fuzzChecks(session, clampSteps(options.steps), options.seed ?? 1, effective, checks, actions, verify)
         }
       }
     }
@@ -791,6 +911,11 @@ export async function runSelfTest(session: SelfTestSession, options: SelfTestOpt
   const hello = session.getHello()
   const summary = parsed === undefined ? { diagnostics: [], diagnosticsTotal: 0 } : compactDiagnostics(parsed)
   const ok = checks.length > 0 && checks.every(check => check.ok)
+  if (note === undefined && verify.retries > 0) {
+    note = verify.unchanged > 0
+      ? `动作生效校验：${verify.unchanged} 个动作在重试后仍未观察到等待态/画面变化（已重试 ${verify.retries} 次；动作可能本身不改变界面）`
+      : `动作生效校验：已重试 ${verify.retries} 次，重试后观察到等待态或画面变化`
+  }
   const report: SelfTestReport = {
     scenario,
     ok,
@@ -802,6 +927,7 @@ export async function runSelfTest(session: SelfTestSession, options: SelfTestOpt
     outputTail: session.recentOutput(MAX_OUTPUT_BYTES),
     killed,
   }
+  if (verify.retries > 0) report.retries = verify.retries
   if (session.pid !== undefined) report.pid = session.pid
   if (hello?.protocol !== undefined) report.protocol = hello.protocol
   if (hello?.version !== undefined) report.version = hello.version
@@ -870,6 +996,7 @@ export function formatSelfTestReport(report: SelfTestReport): string {
     lines.push(`- Lv${diagnostic.severity} ${diagnostic.file}:${diagnostic.line} ${diagnostic.message}`)
   }
   if (report.actions.length > 0) lines.push(`\n最近动作：${report.actions.slice(-8).join(' → ')}`)
+  if (report.retries !== undefined && report.retries > 0) lines.push(`动作生效校验：重试 ${report.retries} 次（状态与画面均未变化时）`)
   if (report.exitCode !== undefined) lines.push(`退出码：${report.exitCode ?? '未知'}${report.killed ? '（强制结束）' : ''}`)
   if (report.note !== undefined) lines.push(`说明：${report.note}`)
   if (report.outputTail.trim()) lines.push(`\n输出尾部：\n${report.outputTail.trim().split(/\r?\n/).slice(-12).join('\n')}`)

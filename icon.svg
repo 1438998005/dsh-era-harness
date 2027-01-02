@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="Era harness">
+  <rect width="64" height="64" rx="14" fill="#1f1a24"/>
+  <rect x="1" y="1" width="62" height="62" rx="13" fill="none" stroke="#e45a7a" stroke-opacity="0.35" stroke-width="2"/>
+  <g transform="translate(8 8) scale(2)" fill="none" stroke="#f4e9ee" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M3.5 6.5h17"/>
+    <path d="M5.5 10h13"/>
+    <path d="M8 6.5v12"/>
+    <path d="M16 6.5v12"/>
+    <path d="M12 6.5v3.5"/>
+  </g>
+</svg>

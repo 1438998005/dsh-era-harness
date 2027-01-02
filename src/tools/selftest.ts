@@ -138,6 +138,7 @@ const reportSchema = {
     isolation: isolationSchema,
     baseline: baselineSchema,
     actions: { type: 'array', items: { type: 'string' } },
+    retries: { type: 'number' },
     outputTail: { type: 'string' },
     exitCode: { type: 'number' },
     killed: { type: 'boolean' },
@@ -244,6 +245,7 @@ function compactReport(report: SelfTestReport): Record<string, unknown> {
     ...(report.isolation === undefined ? {} : { isolation: report.isolation }),
     ...(report.baseline === undefined ? {} : { baseline: report.baseline }),
     actions: report.actions,
+    ...(report.retries === undefined ? {} : { retries: report.retries }),
     outputTail: report.outputTail,
     exitCode: report.exitCode ?? -1,
     killed: report.killed,
@@ -270,6 +272,10 @@ export function registerSelfTestTools(ctx: Context, config: Config): void {
       + 'smoke/fuzz require allowProgress=true because they can advance the game and write saves. '
       + 'smoke/fuzz default to an isolated temporary copy so the real project stays read-only; '
       + 'compile can compare Analysis.log against a stored baseline and only fail on new Lv1/Lv2 diagnostics. '
+      + 'Runbook: smoke/fuzz verify each action against a before/after snapshot of BOTH the waiting state and the screen; '
+      + 'only when both are unchanged is the same action retried (bounded to 2 retries, each retry leaves a note in actions '
+      + 'and the total in report.retries) — a busy engine keeps the previous waiting state, so state alone is not enough. '
+      + 'The ready wait uses the epoch-aware wait API (events with seq > 0) when the session supports it. '
       + 'This is a hidden-window transitional mode, not true headless: it still needs an interactive desktop.',
     parameters: {
       scenario: { type: 'string', enum: ['compile', 'boot', 'smoke', 'fuzz'], description: 'Scenario to run; default boot' },

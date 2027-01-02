@@ -46,6 +46,17 @@ export interface CliDebugEvent {
   [key: string]: unknown
 }
 
+/** Sequence number attached to one retained event (0 when absent). */
+export function eventSeqOf(event: CliDebugEvent): number {
+  const seq = event.seq
+  return typeof seq === 'number' && Number.isFinite(seq) ? seq : 0
+}
+
+/** Whether an error is a command timeout (as opposed to a failed command or ended session). */
+export function isCommandTimeout(error: unknown): boolean {
+  return error instanceof EraEngineError && error.code === ERA_ENGINE_ERROR_CODES.COMMAND_TIMEOUT
+}
+
 /** The initial handshake event. */
 export interface CliDebugHello {
   type: 'hello'
@@ -103,6 +114,8 @@ const DEFAULT_COMMAND_TIMEOUT_MS = 20_000
 const QUIT_GRACE_MS = 15_000
 const MAX_RETAINED_EVENTS = 2_000
 const MAX_OUTPUT_BYTES_PER_CHANNEL = 1_048_576
+const MAX_PARTIAL_LINE_CHARS = 1_048_576
+const PARTIAL_LINE_KEEP_CHARS = 1_000
 const SCAN_DEPTH = 2
 const MAX_CANDIDATES = 50
 const ENGINE_NAME_RE = /^emuera.*\.exe$/i
@@ -122,6 +135,40 @@ export function supportsCliDebug(fileName: string): boolean {
 
 function sleep(ms: number): Promise<void> {
   return new Promise(resolve => setTimeout(resolve, ms))
+}
+
+/** Decode the last `maxBytes` bytes without starting inside a UTF-8 sequence. */
+function decodeTail(bytes: Uint8Array, maxBytes: number): string {
+  let start = Math.max(0, bytes.byteLength - maxBytes)
+  while (start < bytes.byteLength && (bytes[start]! & 0xc0) === 0x80) start += 1
+  return decoder.decode(bytes.subarray(start))
+}
+
+/** Join the newest lines that fit under a byte cap; clip an oversized newest line to its tail. */
+function joinTail(lines: readonly string[], cap: number): string {
+  const kept: string[] = []
+  let used = 0
+  let truncated = false
+  for (let index = lines.length - 1; index >= 0; index -= 1) {
+    const text = lines[index] ?? ''
+    const bytes = encoder.encode(text)
+    if (kept.length === 0 && bytes.byteLength > cap) {
+      const tail = decodeTail(bytes, cap)
+      kept.push(tail)
+      used += encoder.encode(tail).byteLength
+      truncated = true
+      continue
+    }
+    const separator = kept.length === 0 ? 0 : 1
+    if (used + separator + bytes.byteLength > cap) {
+      truncated = true
+      break
+    }
+    kept.push(text)
+    used += separator + bytes.byteLength
+  }
+  kept.reverse()
+  return truncated ? `…\n${kept.join('\n')}` : kept.join('\n')
 }
 
 /**
@@ -218,6 +265,7 @@ export class CliDebugSession {
   private stdoutPending = ''
   private stderrPending = ''
   private nextId = 1
+  private nextEventSeq = 0
   private hello: CliDebugHello | undefined
   private exited = false
   private exitCode: number | null | undefined
@@ -360,28 +408,49 @@ export class CliDebugSession {
     return this.events.slice(-limit)
   }
 
+  /** Sequence number of the newest retained protocol event (0 before the first). */
+  eventSeq(): number {
+    return this.nextEventSeq
+  }
+
+  /** Retained events strictly newer than `afterSeq`, oldest first. */
+  eventsAfter(afterSeq: number, limit = 20): readonly CliDebugEvent[] {
+    const matched = this.events.filter(event => eventSeqOf(event) > afterSeq)
+    return limit > 0 ? matched.slice(-limit) : matched
+  }
+
   /** Recent console output text, kept under the requested byte cap. */
   recentOutput(maxBytes: number): string {
     const cap = Number.isFinite(maxBytes) && maxBytes > 0 ? Math.floor(maxBytes) : 262_144
-    const kept: string[] = []
-    let used = 0
-    for (let index = this.outTexts.length - 1; index >= 0; index -= 1) {
-      const line = this.outTexts[index] ?? ''
-      const lineBytes = encoder.encode(line).byteLength
-      const separator = kept.length === 0 ? 0 : 1
-      if (kept.length > 0 && used + separator + lineBytes > cap) break
-      kept.push(line)
-      used += separator + lineBytes
-    }
-    kept.reverse()
-    return kept.length < this.outTexts.length ? `…\n${kept.join('\n')}` : kept.join('\n')
+    return joinTail(this.outTexts, cap)
   }
 
-  /** Send one command; returns the assigned protocol id. */
+  /** Recent stderr lines, kept under the requested byte cap. */
+  recentStderr(maxBytes: number): string {
+    const cap = Number.isFinite(maxBytes) && maxBytes > 0 ? Math.floor(maxBytes) : 4_096
+    return joinTail(this.stderrRing.chunks.map(chunk => chunk.text), cap)
+  }
+
+  /**
+   * Send one command; returns the assigned protocol id.
+   *
+   * A closed stdin or exited child is an explicit `SESSION_ENDED` error: the
+   * caller must not believe a command was delivered when it was not.
+   */
   send(cmd: Record<string, unknown>): string {
+    const stdin = this.child.stdin
+    if (this.disposed || this.exited || !stdin || stdin.destroyed || stdin.writableEnded === true) {
+      throw new EraEngineError('引擎会话没有可用的输入通道（stdin 已关闭或进程已退出）', ERA_ENGINE_ERROR_CODES.SESSION_ENDED)
+    }
     const id = String(this.nextId++)
-    if (this.child.stdin && !this.child.stdin.destroyed && !this.exited) {
-      this.child.stdin.write(`${JSON.stringify({ ...cmd, id })}\n`, 'utf8')
+    try {
+      stdin.write(`${JSON.stringify({ ...cmd, id })}\n`, 'utf8')
+    } catch (error) {
+      throw new EraEngineError(
+        `写入引擎 stdin 失败：${error instanceof Error ? error.message : String(error)}`,
+        ERA_ENGINE_ERROR_CODES.SESSION_ENDED,
+        { cause: error },
+      )
     }
     return id
   }
@@ -413,6 +482,34 @@ export class CliDebugSession {
     })
   }
 
+  /**
+   * Wait for the first matching event strictly newer than `afterSeq`.
+   *
+   * The retained event ring keeps history, so waiting for "the next wait/dialog"
+   * must pass the epoch captured before the action; otherwise an old event can
+   * satisfy the wait and hide the real state.
+   */
+  async waitForEventAfter(
+    predicate: (event: CliDebugEvent) => boolean,
+    afterSeq: number,
+    timeoutMs: number,
+  ): Promise<CliDebugEvent | undefined> {
+    const buffered = this.events.find(event => eventSeqOf(event) > afterSeq && predicate(event))
+    if (buffered) return buffered
+    return new Promise(resolve => {
+      const timer = setTimeout(() => {
+        const index = this.eventWaiters.findIndex(waiter => waiter.timer === timer)
+        if (index >= 0) this.eventWaiters.splice(index, 1)
+        resolve(undefined)
+      }, timeoutMs)
+      this.eventWaiters.push({
+        predicate: event => eventSeqOf(event) > afterSeq && predicate(event),
+        resolve,
+        timer,
+      })
+    })
+  }
+
   /** Resolve when the child exits. */
   waitForExit(): Promise<void> {
     return this.exitPromise
@@ -421,11 +518,21 @@ export class CliDebugSession {
   /** Send `quit`, wait for a clean close, then force-kill if the grace expires. */
   async quit(graceMs = QUIT_GRACE_MS): Promise<void> {
     if (this.exited) return
-    this.send({ cmd: 'quit' })
+    try {
+      this.send({ cmd: 'quit' })
+    } catch {
+      this.kill()
+      await this.waitForExit().catch(() => {})
+      return
+    }
+    let graceTimer: NodeJS.Timeout | undefined
     const exited = await Promise.race([
       this.waitForExit().then(() => true),
-      sleep(graceMs).then(() => false),
+      new Promise<boolean>(resolve => {
+        graceTimer = setTimeout(() => resolve(false), graceMs)
+      }),
     ])
+    if (graceTimer !== undefined) clearTimeout(graceTimer)
     if (!exited) {
       this.kill()
       await this.waitForExit().catch(() => {})
@@ -451,8 +558,9 @@ export class CliDebugSession {
   /** Detach listeners, reject pending waiters, and kill a live child. */
   dispose(): void {
     if (this.disposed) return
-    this.disposed = true
+    // Kill before flipping `disposed`: `kill()` is a no-op once disposed is set.
     this.kill()
+    this.disposed = true
     for (const waiter of this.requestWaiters.values()) {
       clearTimeout(waiter.timer)
       waiter.reject(new EraEngineError('会话已关闭', ERA_ENGINE_ERROR_CODES.SESSION_ENDED))
@@ -468,11 +576,23 @@ export class CliDebugSession {
     this.child.removeAllListeners()
     this.child.stdout?.removeAllListeners()
     this.child.stderr?.removeAllListeners()
+    // A late spawn/kill error must not become an unhandled 'error' event.
+    this.child.on('error', () => {})
   }
 
   private drainStreams(): void {
     this.stdoutBuffer = this.drainBuffer(this.stdoutPending + this.stdoutBuffer, 'stdoutPending', line => this.handleLine(line))
     this.stderrBuffer = this.drainBuffer(this.stderrPending + this.stderrBuffer, 'stderrPending', line => this.appendChunk(this.stderrRing, `[stderr] ${line}`))
+    this.truncatePartialLine('stdoutPending', this.stdoutRing)
+    this.truncatePartialLine('stderrPending', this.stderrRing)
+  }
+
+  /** Keep an unterminated line bounded: drop the head and keep its tail plus a note. */
+  private truncatePartialLine(key: 'stdoutPending' | 'stderrPending', ring: OutputRing): void {
+    const pending = this[key]
+    if (pending.length <= MAX_PARTIAL_LINE_CHARS) return
+    this[key] = pending.slice(-PARTIAL_LINE_KEEP_CHARS)
+    this.appendChunk(ring, `…[未换行输出超过 ${MAX_PARTIAL_LINE_CHARS} 字符，已截断并保留末尾 ${PARTIAL_LINE_KEEP_CHARS} 字符]`)
   }
 
   private drainBuffer(
@@ -526,14 +646,23 @@ export class CliDebugSession {
       }
       if (safeFrom > chunkStart) {
         const skipped = encoder.encode(chunk.text).subarray(safeFrom - chunkStart)
-        matched.push(decoder.decode(skipped, { stream: true }))
+        matched.push(decoder.decode(skipped))
         lossy = true
       } else {
         matched.push(chunk.text)
       }
       cursor = chunkEnd
     }
-    if (pending.trim() !== '') matched.push(pending)
+    const pendingStart = retainedStart + total
+    if (pending.trim() !== '') {
+      if (safeFrom <= pendingStart) {
+        matched.push(pending)
+      } else {
+        // The offset already covers the head of this unterminated line; only the new tail is delta.
+        matched.push(decoder.decode(encoder.encode(pending).subarray(safeFrom - pendingStart)))
+        lossy = true
+      }
+    }
     return { text: matched.join('\n'), nextOffset: retainedEnd, lossy }
   }
 
@@ -571,6 +700,8 @@ export class CliDebugSession {
       this.appendChunk(this.stdoutRing, event.text)
     }
 
+    event.seq = ++this.nextEventSeq
+    event.at = Date.now()
     this.events.push(event)
     if (this.events.length > MAX_RETAINED_EVENTS) this.events.shift()
     for (let index = this.eventWaiters.length - 1; index >= 0; index--) {

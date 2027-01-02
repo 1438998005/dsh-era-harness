@@ -74,6 +74,12 @@ class FakeSession implements SelfTestSession {
     return this.events.find(predicate)
   }
 
+  waitForEventAfter?: (
+    predicate: (event: CliDebugEvent) => boolean,
+    afterSeq: number,
+    timeoutMs: number,
+  ) => Promise<CliDebugEvent | undefined>
+
   recentOutput(_maxBytes: number): string {
     return this.outputs.join('\n')
   }
@@ -597,5 +603,94 @@ describe('mulberry32', () => {
       assert.equal(value, b())
       assert.ok(value >= 0 && value < 1)
     }
+  })
+})
+
+describe('runSelfTest action verification', () => {
+  test('retries an action only when both waiting state and screen stay unchanged, and leaves notes', async () => {
+    const session = new FakeSession({
+      ...bootHandlers(),
+      buttons: () => ({ buttons: [] }),
+      key: () => ({ ok: true }),
+    })
+    const report = await runSelfTest(session, { scenario: 'smoke', allowProgress: true, timeoutMs: 5_000 })
+
+    assert.equal(report.ok, true)
+    assert.equal(report.retries, 2)
+    assert.ok(report.actions.some(action => /重试 key Enter/.test(action)))
+    assert.match(String(report.note), /动作生效校验/)
+    assert.match(formatSelfTestReport(report), /动作生效校验：重试 2 次/)
+    assert.equal(session.requests.filter(name => name === 'key').length, 3)
+  })
+
+  test('does not retry when the screen changes after the action', async () => {
+    let screens = 0
+    const session = new FakeSession({
+      ...bootHandlers(),
+      buttons: () => ({ buttons: [] }),
+      key: () => ({ ok: true }),
+      screen: () => {
+        screens += 1
+        return { lines: screens <= 2 ? ['标题'] : ['标题', '开始游戏'] }
+      },
+    })
+    const report = await runSelfTest(session, { scenario: 'smoke', allowProgress: true, timeoutMs: 5_000 })
+
+    assert.equal(report.ok, true)
+    assert.equal(report.retries, undefined)
+    assert.equal(session.requests.filter(name => name === 'key').length, 1)
+  })
+
+  test('does not retry when the waiting state changes after the action', async () => {
+    let states = 0
+    const session = new FakeSession({
+      ...bootHandlers(),
+      buttons: () => ({ buttons: [] }),
+      key: () => ({ ok: true }),
+      state: () => {
+        states += 1
+        return states <= 2
+          ? { state: 'WaitInput', isWaitInput: true, inputType: 'EnterKey' }
+          : { state: 'WaitInput', isWaitInput: true, inputType: 'StringValue' }
+      },
+    })
+    const report = await runSelfTest(session, { scenario: 'smoke', allowProgress: true, timeoutMs: 5_000 })
+
+    assert.equal(report.ok, true)
+    assert.equal(report.retries, undefined)
+    assert.equal(session.requests.filter(name => name === 'key').length, 1)
+  })
+
+  test('prefers the epoch-aware wait when the session supports it', async () => {
+    const epochs: number[] = []
+    const session = new FakeSession(bootHandlers())
+    session.waitForEventAfter = async (predicate, afterSeq) => {
+      epochs.push(afterSeq)
+      return session.events.find(predicate)
+    }
+    const report = await runSelfTest(session, { ...BASE, timeoutMs: 5_000 })
+
+    assert.equal(report.ok, true)
+    assert.deepEqual(epochs, [0])
+  })
+
+  test('reports a retry that took effect without claiming the action never changed the screen', async () => {
+    let screens = 0
+    const session = new FakeSession({
+      ...bootHandlers(),
+      buttons: () => ({ buttons: [] }),
+      key: () => ({ ok: true }),
+      screen: () => {
+        screens += 1
+        // boot screen, before-action screen, after-action screen (unchanged), retry screen (changed)
+        return { lines: screens <= 3 ? ['标题'] : ['标题', '开始游戏'] }
+      },
+    })
+    const report = await runSelfTest(session, { scenario: 'smoke', allowProgress: true, timeoutMs: 5_000 })
+
+    assert.equal(report.ok, true)
+    assert.equal(report.retries, 1)
+    assert.match(String(report.note), /重试后观察到/)
+    assert.equal(session.requests.filter(name => name === 'key').length, 2)
   })
 })

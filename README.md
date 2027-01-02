@@ -2,14 +2,14 @@
 
 给 **DeepSeek Harness（dsh）** 用的 eraTW / Emuera 工程 AI 编辑插件：提供三个 Era 编辑模式（agent preset）、23 个 `era_*` 领域工具，以及右侧栏「Era 工作台」界面。写盘有身份边界、逐次审批、自动备份与撤销；读取、检索、引擎自测与一键更新全程离线可用。
 
-| 项目 | 现状（2027-01-01 核对） |
+| 项目 | 现状（2027-01-02 核对） |
 |---|---|
-| 源码版本 | `0.3.0`（2026-12-28） |
+| 源码版本 | `0.4.0`（2027-01-02，本地版本，尚未打 tag / 发布） |
 | 公开 Release | GitHub 最新已发布 **`v0.3.0`**（资产 `dsh-era-harness-0.3.0.tgz`，878,540 bytes，sha256 `1ad7965ceab832a5c68f37b4e7ebd67a3aa4b8e19cde2c0682dc9ada5a3c8e18`，2027-01-01 发布） |
 | 宿主 | DeepSeek Harness 桌面版 / `npx @deepseek-ai/dsh`；`engines.dsh` 为 `>=0.2.0 <0.5.0`（开发依赖与端到端走查锚定 `0.4.0-rc.2`，2027-01-01；本机桌面版同日已到 `0.4.0-rc.2`，兼容性核查通过：类型层 strict 全量 0 错误 + 隔离宿主实测加载零告警） |
 | 目标工程 | Emuera / ERABASIC 工程，兼容 eraTW 4.981 画蛇添足版等 eraTW 系项目 |
 | 代码许可 | **MITNC-1.1**（MIT + No Capture，SPDX `LicenseRef-MITNC-1.1`，source-available 非 OSI 开源）；数据与第三方组件分层声明，见[许可与第三方声明](#许可与第三方声明) |
-| 验证状态 | `npm run typecheck` 0 错误；`npm test` 471 例 / 466 通过 / 5 跳过 / 0 失败 / 100 suites（跳过项为 2 条需 `ERATW_GAMEDIR` 的语料闸 + 3 条 Windows 符号链接权限用例） |
+| 验证状态 | `npm run typecheck` 0 错误；`npm test` 502 例 / 497 通过 / 5 跳过 / 0 失败 / 106 suites（跳过项为 2 条需 `ERATW_GAMEDIR` 的语料闸 + 3 条 Windows 符号链接权限用例） |
 | npm | 包名 `dsh-era-harness` 已占用但**尚未发布**（npm 发布受 2FA 限制），请使用 GitHub Release tarball |
 
 ## 目录
@@ -55,8 +55,8 @@
 ### 从 GitHub Release 安装（当前公开渠道）
 
 1. 打开 <https://github.com/1438998005/dsh-era-harness/releases/latest>，下载与版本对应的 `dsh-era-harness-<版本>.tgz`。
-   - 当前公开最新 Release 为 `v0.2.0`，资产是 `dsh-era-harness-0.2.0.tgz`。
-   - `v0.3.0` 尚未发布；推送 tag `v0.3.0` 后，工作流会生成 `dsh-era-harness-0.3.0.tgz`。
+   - 当前公开最新 Release 为 `v0.3.0`，资产是 `dsh-era-harness-0.3.0.tgz`。
+   - `v0.4.0` 尚未发布（本地版本）；推送 tag `v0.4.0` 后，工作流会生成 `dsh-era-harness-0.4.0.tgz`。
 2. 桌面版：Plugins（插件）→ Add plugin（添加插件）→ 选中下载的 `.tgz`。
 3. CLI（先把 dsh 自带的 Node 24 与 pnpm 垫片放进 PATH，见[开发 · 环境前提](#环境前提)）：
 
@@ -376,10 +376,20 @@
 
 这是旧 era harness 的 **CliDebug 实时调试通道**，不是 dsh 的 headless one-shot：
 
-- `era_game_start` 先解析工程根（`gameRoot`，未配置时用当前会话工作区）并做引擎候选检查；**进程创建前转人工审批**，理由写明工程根及其来源。批准后把真实 Emuera 作为 dsh 后台 job 拉起，等待 `hello`/`ready`，stdout/stderr 进入 job 输出环。可选参数：`exe`（指定引擎 exe）、`args`、`handshakeTimeoutMs`、`hideWindow`（握手后隐藏该 PID 的全部可见顶层窗口，快照返回 `window` 状态）。
-- `era_game_control` 在**已授权会话**内发送 `status` / `screen` / `state` / `buttons` / `log` / `input` / `click` / `key` / `debug` / `quit`（参数：`jobId?`、`action`、`text?`、`index?`、`key?`、`expr?`、`lines?` 1–1500、`hideInfo?`、`timeoutMs?`）；只读动作回传引擎结果与最近事件，`quit` 走干净退出。
+- `era_game_start` 先解析工程根（`gameRoot`，未配置时用当前会话工作区）并做引擎候选检查；**进程创建前转人工审批**，理由写明工程根及其来源。批准后把真实 Emuera 作为 dsh 后台 job 拉起，等待 `hello`/`ready`，stdout/stderr 进入 job 输出环。可选参数：`exe`（指定引擎 exe）、`args`、`handshakeTimeoutMs`、`hideWindow`（握手后隐藏该 PID 的全部可见顶层窗口，快照返回 `window` 状态）。快照带 `observedAt`，`recentOutput` 只保留 ≤16 KB 尾部（不再把 4 MB 环整段灌进上下文）。
+- **会话归属与配额**：每个会话记录所属 agent（`exec.agent.id`）；控制调用默认只能解析本 agent 的会话，未给 `jobId` 且本 agent 有多个会话时，错误会列出可用 jobId；每 agent 最多同时持有 3 个会话，超限拒绝并列出已有 id；agent 销毁（`agent/disposed`）或插件卸载（`ctx.effect`）时自动优雅关闭其会话；启动失败路径仍「失败即弃」（移除注册表 + dispose + kill job）。
+- `era_game_control` 在**已授权会话**内发送 `status` / `screen` / `state` / `buttons` / `log` / `input` / `click` / `key` / `debug` / `quit`（参数：`jobId?`、`action`、`actions?`（最多 10 项批量）、`text?`、`index?`、`key?`、`expr?`、`lines?` 1–1500、`hideInfo?`、`timeoutMs?`）。
+  - **动作后回读**：`input/click/key/debug` 动作后自动读一次实时 `state`，返回 `stateAfter { waitingFor, state, isWaitInput, inputType, alive, moved, readAt }`；`moved=false` 表示等待态与动作前相同（动作可能未生效），会附 note 提醒先用 `screen/state` 确认，不要盲目重发。文本渲染同时输出 `<state-after moved="…" alive="…">…</state-after>` 标签。
+  - **超时降级**：交互命令超时不再让整次调用失败，而是返回快照 + 实时状态，标 `timedOut:true`、`settled:false` 并附 note；纯只读命令（`screen/state/buttons/log`）超时仍抛错。
+  - **增量输出**：控制结果只回「上次控制调用之后新增的 stdout」（`outputDelta`，≤16 KB，截断时全文落盘到 `outputDeltaPath`）+ 快照里的 ≤16 KB 尾部；`resultSummary` 超过 64 KB 时截断并把全文写到 `resultPath`。
+  - **未读不重发**：上次控制调用之后若有新的 `dialog`/`wait` 事件到达，交互动作不会发送，而是先把该事件放进 `pending` 返回（`settled:false`）；下一次调用再执行动作。`actions` 批量在首项为交互动作时也先做同一守卫。
+  - **失败现场**：读命令/交互命令失败时，错误消息追加 `[失败现场]`（会话是否存活、引擎输出尾部、stderr 尾部；启动失败另附命令行），并保留原错误码。
+  - `quit` 走干净退出并返回日志尾部（`logTail`，≤4 KB）与工作目录 note；已退出的会话会自动从注册表移除。
+  - 只读动作回传引擎结果与最近事件；`actions` 批量结果放在 `results[]`（每项含 `action/ok/settled/resultSummary/stateAfter/timedOut/pending/logTail/notes`）。
 - 启动本身不是只读操作：引擎可能读取工程文件，并可能写 sav、日志或懒加载缓存。引擎路径仍受工程根 guard 保护，根外 exe 硬拒。
 - 进程级冒烟覆盖：握手返回 `hello`/`ready`，等待 `wait` 事件后可查询 `state`、`screen`、`buttons`、`log`；`quit` 后退出码 0，无孤儿进程。启动仍处在 `Initializing` 时请求 `log` 可能触发引擎侧异常，客户端会以命令失败返回，不挂住会话。
+- 协议层补强：每个保留事件带单调递增 `seq` 与 `at`；`waitForEventAfter(predicate, afterSeq, timeout)` 只接受 epoch 之后的事件，避免旧事件满足新的等待；`send()` 在 stdin 已关闭/进程已退出时抛 `ERA_ENGINE_SESSION_ENDED`（不再静默丢命令）；未换行的单行缓冲超过 1 MB 时截断并保留末尾 1000 字符；`recentStderr()` 有界保留 stderr 尾部；`quit()` 清理宽限定时器。
+- 图像附件范式：`src/domain/engine/imageAttach.ts` 提供 `attachPngImage()`（探测 `attachments` 存储 → `llm.resolveModelInfo().inputModalities` → 媒体类型/字节/像素/边长限额 → `saveImage`，任一层失败只回 note 不抛错），已有单测；**尚未接入任何截图生产者**（当前无视觉观察能力）。
 
 #### `era_selftest`
 
@@ -398,8 +408,10 @@
 | `failOnNew` | `compile` 新增诊断的失败阈值：`severe`（默认，Lv1/Lv2）/ `any` / `none` |
 | `timeoutMs` | 默认 120000，上限 600000 |
 
-报告含逐项 `checks`、诊断摘要（末 50 条 / `diagnosticsTotal`）、最近动作、输出尾部、退出码、窗口状态，以及 `isolation` / `baseline` / `diagnosticsSource` / `diagnosticsPath`。
+报告含逐项 `checks`、诊断摘要（末 50 条 / `diagnosticsTotal`）、最近动作、输出尾部、退出码、窗口状态，以及 `isolation` / `baseline` / `diagnosticsSource` / `diagnosticsPath`；发生动作校验重试时另有 `retries` 与说明 note。
 
+- **动作生效校验（smoke/fuzz）**：每个交互动作前后各取一次 `state` + `screen` 快照；**只有等待态与画面同时不变**才判定输入可能丢失，同一动作有界重试最多 2 次，每次重试在 `actions` 轨迹里留 `note: 状态与画面均未变化，重试 …`，总次数写入 `report.retries`；重试后仍无变化时在 `note` 说明（不新增失败检查，因为有些动作本身就不改变界面）。只看等待态不够：引擎忙时仍保留上一次等待态。
+- **事件 epoch**：`ready` 等待优先走 `waitForEventAfter(predicate, 0, timeout)`，只接受序号在 epoch 之后的事件，避免事件环里的旧事件误满足新的等待。
 - **完整诊断源**：`Analysis.log` 存在 9999 条上限；引擎的 `debug/console.log` 不受此限。`compile` 在文件存在且诊断更多时优先使用 console 转储，基线按完整记录保存，不再误标 `truncated`。
 - **非隔离第二次编译**也会读取本次覆写后的 `debug/console.log`；隔离副本仍是最干净的基线对比场地。
 - **`exclude` 不解决 9999**：排除目录只能缩短复制范围或去掉特定噪声；核心 ERB 自身警告量超过上限时，仍需以 console 完整转储为准。
@@ -407,6 +419,18 @@
 - **不是真无头**：`--CliDebug` + `ShowWindow(SW_HIDE)` 仍是带窗进程，依赖交互式桌面；真无头 `--ewp` 的输入面尚未摸清。
 - **窗口隐藏的两个坑**：冷启动副本在进程刚创建时可能还没有窗口；`Get-Process` 在部分 Windows/MSYS 环境会挂起。现已改用 `GetProcessById` + 长轮询，runner 宽限 30s。
 - 手动真机脚本：`node scripts/selftest-smoke.mjs --scenario smoke --exe <exe> --game-root <dir> --allow-progress`；`smoke/fuzz` 默认隔离，`compile --isolate --baseline record` 可建完整基线（`debug/console.log`），`--baseline compare` 做完整比较。
+
+#### 引擎工具操作要点与已知陷阱
+
+- **先看 `stateAfter` 再决定下一步**：交互动作返回的是「动作后此刻」的等待态；`moved=false` 只说明等待态没变，不代表动作一定失败（例如点了不改变状态的按钮），也不代表可以重发——先用 `screen`/`state` 确认。
+- **超时不等于失败**：交互动作超时会得到 `timedOut:true`、`settled:false` 与实时状态；引擎可能仍在处理，等一会儿再 `state/screen`，不要立刻重复输入。
+- **未读事件优先**：如果上次调用之后引擎主动发了 `dialog`/`wait`，下一次交互会被跳过并返回 `pending`；读完该事件后再次调用即可，不会把第二次输入敲进未被询问的界面。
+- **`click` 下标 0 基**：来自 `buttons` 返回的顺序；`input` 文本 ≤1000 字符；`debug` 是 ERA 表达式且 ≤500 字符；`screen`/`log` 的 `lines` 为 1–1500。
+- **`hideWindow` 不是无头**：它是 `ShowWindow(SW_HIDE)` 的 B 路线，窗口对象仍在、依赖交互式桌面；真无头 `--ewp` 尚未接入。
+- **上下文体积**：控制结果不再重发整个输出环；需要完整历史输出时用 `job_output`，被截断的 `resultSummary`/`outputDelta` 会在 `resultPath`/`outputDeltaPath` 给出临时全文路径（`%TEMP%\dsh-era-harness\<jobId>\`）。
+- **多会话**：一个 agent 最多同时持有 3 个引擎会话；同一 exe 仍只能启动一个。未给 `jobId` 时若本 agent 有多个会话，报错会列出可用 id；其他 agent 的会话不可控制。
+- **`smoke`/`fuzz` 的 `retries`**：出现重试说明动作后等待态与画面都没变；若真实引擎持续如此，检查是否点到了无效按钮或输入未被接受。
+- **已知未做**：视觉截图/图像附件（仅提供 `imageAttach` 范式模块与单测）；真无头 EWP；Windows 键鼠注入。
 
 ### 引导与教程
 
@@ -519,7 +543,7 @@ pwsh -NoProfile -File .\scripts\headless-smoke.ps1 `
 
 ## 发布与分发
 
-本包是标准 dsh bundle：`package.json` 的 `dsh.bundle.patch` 指向 `cordis.patch.yml`，`dsh.client.platform` 为 `web`。`files` 只带运行所需内容——`lib/`、`cordis.patch.yml`、`locale/*.json`、`README.md`、`CHANGELOG.md` 与六份 `NOTICE-*.md`（`reference` / `knowledge` / `emuera-lsp` / `erabasic-analyze` / `emuera-em` / `guide`）；`LICENSE` 由 npm 打包时自动包含。
+本包是标准 dsh bundle：`package.json` 的 `dsh.bundle.patch` 指向 `cordis.patch.yml`，`dsh.client.platform` 为 `web`。`files` 只带运行所需内容——`lib/`、`cordis.patch.yml`、`locale/*.json`、`icon.svg`、`README.md`、`CHANGELOG.md` 与六份 `NOTICE-*.md`（`reference` / `knowledge` / `emuera-lsp` / `erabasic-analyze` / `emuera-em` / `guide`）；`LICENSE` 由 npm 打包时自动包含。
 
 | 渠道 | 地址 / 标识 | 说明 |
 |---|---|---|
@@ -540,7 +564,7 @@ npm pack --dry-run --json
 npm pack
 ```
 
-从 GitHub Release 安装时，dsh 会按 `engines.dsh`（`>=0.2.0 <0.5.0`）检查兼容性，并以精确版本写入 profile。Git 源码安装必须固定到完整 40 位 commit，且需要作者提供 `prepare`、用户开启 `allowBuilds`；当前不作为推荐路径。版本号见 `package.json`（`0.3.0`），变更记录见 [`CHANGELOG.md`](./CHANGELOG.md)。
+从 GitHub Release 安装时，dsh 会按 `engines.dsh`（`>=0.2.0 <0.5.0`）检查兼容性，并以精确版本写入 profile。Git 源码安装必须固定到完整 40 位 commit，且需要作者提供 `prepare`、用户开启 `allowBuilds`；当前不作为推荐路径。版本号见 `package.json`（`0.4.0`），变更记录见 [`CHANGELOG.md`](./CHANGELOG.md)。
 
 ## 许可与第三方声明
 
