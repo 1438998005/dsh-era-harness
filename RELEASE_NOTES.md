@@ -2,7 +2,7 @@
 
 面向 eraTW / Emuera 的 DeepSeek Harness 插件更新：借鉴外部插件 `agent-play-plugin` 的调研结论，
 一次性补强引擎工具契约、会话治理与自测可靠性，并完成一轮代码审查修复。工具总数仍为 **23 个**
-（无新工具，扩展既有工具契约与输出）。本版本目前是**本地版本**，尚未打 tag 或发布 GitHub Release。
+（无新工具，扩展既有工具契约与输出）。本版本对应 tag `v0.4.0` 与 Release 资产 `dsh-era-harness-0.4.0.tgz`。
 
 ## 本次变更
 
@@ -69,8 +69,7 @@
 
 ## 安装
 
-> `0.4.0` 尚未发布：tag `v0.4.0` 未打，GitHub Release 尚无 `dsh-era-harness-0.4.0.tgz`。当前公开最新
-> Release 为 `v0.3.0`；下面的命令在 `v0.4.0` 发布后把版本号换成 `0.4.0` 即可。
+> 本 Release 资产为 `dsh-era-harness-0.4.0.tgz`（tag `v0.4.0`）。上一版为 `v0.3.0`。
 
 1. 下载 Release 的 `dsh-era-harness-0.4.0.tgz`。
 2. 桌面版：Plugins（插件）→ Add plugin（添加插件）→ 选中该 `.tgz`。

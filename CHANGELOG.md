@@ -2,8 +2,8 @@
 
 All notable changes to `dsh-era-harness` are recorded here.
 
-The project is at `0.4.0` (2027-01-02). `0.4.0` is a local, not-yet-pushed version: tag `v0.4.0`
-has not been created and no GitHub Release exists for it yet; the last published release is
+The project is at `0.4.0` (2027-01-02). Release tag `v0.4.0` is built and published by the
+tag-triggered GitHub Actions workflow as `dsh-era-harness-0.4.0.tgz`; the previous release is
 `v0.3.0` (`dsh-era-harness-0.3.0.tgz`). The npm package is not published yet. The repository was
 initialized on 2026-12-13.
 
@@ -11,8 +11,8 @@ initialized on 2026-12-13.
 
 > 本版本按外部插件 `agent-play-plugin` 的调研结论（`知识库/21`），一次性补强引擎工具契约、会话治理与
 > 自测可靠性，并做了一轮代码审查修复。工具总数仍为 **23 个**（无新工具，扩展既有工具契约与输出）；
-> 版本号 `0.3.0` → `0.4.0`；`engines.dsh` 保持 `>=0.2.0 <0.5.0` 不变；GitHub Release 未发布（tag
-> `v0.4.0` 未打），npm 未发布。
+> 版本号 `0.3.0` → `0.4.0`；`engines.dsh` 保持 `>=0.2.0 <0.5.0` 不变；GitHub Release 由 tag
+> `v0.4.0` 触发（资产 `dsh-era-harness-0.4.0.tgz`）；npm 未发布。
 
 ### Added
 

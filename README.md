@@ -4,7 +4,7 @@
 
 | 项目 | 现状（2027-01-02 核对） |
 |---|---|
-| 源码版本 | `0.4.0`（2027-01-02，本地版本，尚未打 tag / 发布） |
+| 源码版本 | `0.4.0`（2027-01-02） |
 | 公开 Release | GitHub 最新已发布 **`v0.3.0`**（资产 `dsh-era-harness-0.3.0.tgz`，878,540 bytes，sha256 `1ad7965ceab832a5c68f37b4e7ebd67a3aa4b8e19cde2c0682dc9ada5a3c8e18`，2027-01-01 发布） |
 | 宿主 | DeepSeek Harness 桌面版 / `npx @deepseek-ai/dsh`；`engines.dsh` 为 `>=0.2.0 <0.5.0`（开发依赖与端到端走查锚定 `0.4.0-rc.2`，2027-01-01；本机桌面版同日已到 `0.4.0-rc.2`，兼容性核查通过：类型层 strict 全量 0 错误 + 隔离宿主实测加载零告警） |
 | 目标工程 | Emuera / ERABASIC 工程，兼容 eraTW 4.981 画蛇添足版等 eraTW 系项目 |
@@ -56,7 +56,7 @@
 
 1. 打开 <https://github.com/1438998005/dsh-era-harness/releases/latest>，下载与版本对应的 `dsh-era-harness-<版本>.tgz`。
    - 当前公开最新 Release 为 `v0.3.0`，资产是 `dsh-era-harness-0.3.0.tgz`。
-   - `v0.4.0` 尚未发布（本地版本）；推送 tag `v0.4.0` 后，工作流会生成 `dsh-era-harness-0.4.0.tgz`。
+   - 本版本 `v0.4.0` 的资产是 `dsh-era-harness-0.4.0.tgz`（由 tag `v0.4.0` 触发的 GitHub Actions 构建发布）。
 2. 桌面版：Plugins（插件）→ Add plugin（添加插件）→ 选中下载的 `.tgz`。
 3. CLI（先把 dsh 自带的 Node 24 与 pnpm 垫片放进 PATH，见[开发 · 环境前提](#环境前提)）：
 
