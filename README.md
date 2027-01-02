@@ -2,14 +2,14 @@
 
 给 **DeepSeek Harness（dsh）** 用的 eraTW / Emuera 工程 AI 编辑插件：提供三个 Era 编辑模式（agent preset）、23 个 `era_*` 领域工具，以及右侧栏「Era 工作台」界面。写盘有身份边界、逐次审批、自动备份与撤销；读取、检索、引擎自测与一键更新全程离线可用。
 
-| 项目 | 现状（2027-01-02 核对） |
+| 项目 | 现状（2027-01-03 核对） |
 |---|---|
-| 源码版本 | `0.4.0`（2027-01-02） |
+| 源码版本 | `0.5.0`（2027-01-03，源码已升版，**尚未打 tag / 发布**） |
 | 公开 Release | GitHub 最新已发布 **`v0.4.0`**（资产 `dsh-era-harness-0.4.0.tgz`，910,651 bytes，sha256 `bf040fd93fea12f6c0e36af6fb492124ba152d4def495371815936c70ad0e0c8`，2027-01-02 发布） |
 | 宿主 | DeepSeek Harness 桌面版 / `npx @deepseek-ai/dsh`；`engines.dsh` 为 `>=0.2.0 <0.5.0`（开发依赖与端到端走查锚定 `0.4.0-rc.2`，2027-01-01；本机桌面版同日已到 `0.4.0-rc.2`，兼容性核查通过：类型层 strict 全量 0 错误 + 隔离宿主实测加载零告警） |
 | 目标工程 | Emuera / ERABASIC 工程，兼容 eraTW 4.981 画蛇添足版等 eraTW 系项目 |
 | 代码许可 | **MITNC-1.1**（MIT + No Capture，SPDX `LicenseRef-MITNC-1.1`，source-available 非 OSI 开源）；数据与第三方组件分层声明，见[许可与第三方声明](#许可与第三方声明) |
-| 验证状态 | `npm run typecheck` 0 错误；`npm test` 502 例 / 497 通过 / 5 跳过 / 0 失败 / 106 suites（跳过项为 2 条需 `ERATW_GAMEDIR` 的语料闸 + 3 条 Windows 符号链接权限用例） |
+| 验证状态 | `npm run typecheck` 0 错误；`npm test` 538 例 / 533 通过 / 5 跳过 / 0 失败 / 112 suites（跳过项为 2 条需 `ERATW_GAMEDIR` 的语料闸 + 3 条 Windows 符号链接权限用例） |
 | npm | 包名 `dsh-era-harness` 已占用但**尚未发布**（npm 发布受 2FA 限制），请使用 GitHub Release tarball |
 
 ## 目录
@@ -186,10 +186,10 @@
 | 读取与诊断 | `era_read_erb` | 编码安全地读 `.erb`，支持行窗口 |
 | 读取与诊断 | `era_log_diagnose` | 把 Emuera 日志变成有界诊断报告，正文不返回 |
 | 读取与诊断 | `era_profile` | 只读扫描工程树，给出工程画像 |
-| 读取与诊断 | `era_symbols` | 项目级符号索引：函数/标签/宏/插件方法定义、调用点、死引用 |
+| 读取与诊断 | `era_symbols` | 项目级符号索引：函数/标签/宏/插件方法定义、调用点、死引用、加载期 lint（重名/内建覆盖/零引用候选） |
 | 读取与诊断 | `era_identity` | 报告当前身份，并分类一个路径属于哪一侧 |
-| 写入与撤销 | `era_edit_erb` | 按行号区间改 `.erb`，保持编码/BOM/行尾，写前备份、写后校验 |
-| 写入与撤销 | `era_list_backups` | 列出某个 `.erb` 的备份，新的在前 |
+| 写入与撤销 | `era_edit_erb` | 按行号区间改 `.erb`，保持编码/BOM/行尾，写前备份、写后校验、语义 lint 告警 |
+| 写入与撤销 | `era_list_backups` | 列出某个 `.erb` 的备份与最近写入审计行，新的在前 |
 | 写入与撤销 | `era_undo_edit` | 从备份字节级恢复，撤销本身也可撤销 |
 | 离线参考 | `era_reference` | 离线查 Emuera 指令签名与语义，内建名表兜底 |
 | 离线参考 | `era_search_reference` | 离线检索 410 条指令快照 |
@@ -267,7 +267,7 @@
 
 | 参数 | 类型 | 说明 |
 |---|---|---|
-| `action` | string（必填） | `stats` / `find` / `refs` / `list` / `unresolved` |
+| `action` | string（必填） | `stats` / `find` / `refs` / `list` / `unresolved` / `lint` |
 | `name` | string | `find` / `refs` 的目标名，大小写不敏感（Emuera 默认忽略函数名大小写） |
 | `root` | string | 工程根；缺省 `config.gameRoot`，再缺省会话工作区 |
 | `kind` | string | `list` 过滤：`function` / `expression-function` / `expression-string-function` / `label` / `macro` |
@@ -282,6 +282,7 @@
 
 - `stats` 另报 `pluginDlls` / `pluginMethodCount` / `pluginDir`，有插件时文本追加 `plugins: N DLL(s) in plugins/ · M CALLSHARP method name(s) indexed`。
 - `find` 对未命中的名字区分原因：「插件 DLL 提供」/「引擎内建」/「未定义」。
+- `lint` 报三张加载期诊断表：**重复非事件函数**（同名 ≥2 定义、非 `EVENT*`；哪个定义生效取决于引擎加载顺序与文件系统排序，机器间可能不同）、**内建表达式函数名覆盖**（引擎加载时警告，`システム関数の上書きを許可する` 未开时直接拒绝；语句名定义合法，不查）、**零引用候选**（排除 `EVENT*`、引擎直调名 `SHOW_STATUS`/`USERCOM`/`COM<n>`/`COM_ABLE<n>`/`ABLUP<n>` 与 `#FUNCTION(S)` 表达式函数；定义文件含 `CALLFORM` 族语句的整文件静默）。候选 ≠ 死代码，删前先搜动态派发。`stats` 以一行 note 附三张表的全量计数。
 - 实测（目标工程 `Emuera_skiaV19.0.1_x64.exe`，4,752 个 `.erb/.erh`，`plugins/` 4 个带 `PluginManifest` 的 DLL）：`CALLSHARP` 死引用 37 → 0，总死引用 69 → 32（其余为真实死引用）。
 
 **不索引的东西**（v1 明确边界）：全局变量与局部变量、`_Replace.csv`、CSV/ERD/ALS 的下标名字。改名影响面目前只覆盖函数、标签、宏。
@@ -325,6 +326,9 @@
   - `IF/ENDIF`、`FOR/NEXT`、`WHILE/WEND`、`SELECTCASE/ENDSELECT`、`DO/LOOP`、`REPEAT/REND`、`TRYCATCH/ENDTRYCATCH` 与 `()`/`[]` 的**不平衡度变大**时返回 `warnings`（`kind: 'block' | 'bracket'`）；`{}` 续行块本身写错（未闭合/多余/嵌套/标记行带字）单独报（`kind: 'logical'`）。
   - **配对检查**（`kind: 'pair'`）：栈式扫描发现「计数平衡但交叉嵌套」（如 `IF…FOR…ENDIF…NEXT`）、错闭词、无开词的闭词与 `@函数`/EOF 前未闭合；按「新增」配对问题单独告警，已由块计数告警覆盖的标签不重复报。
   - 写入仍执行（修复一个已损坏的文件时，前后都不平衡是正常的）。
+- **语义 lint 不阻断**（与结构告警同通道、同「相对恶化才报」规则——编辑没新增问题就不报）：
+  - **字符串 `>=`/`<=`**：操作数呈字符串型（`"…"` 字面量 / `STR:` 族 / `RESULTS` / 返回 STR 的内建调用）时提示 vanilla Emuera 把字符串 `>=`/`<=` 当严格 `<` 求值（仅 EEv56-anontw/EEv57 修复），给出 `<`/`>`/`==`/`!=` 替代写法。`PRINT*` 原文行与 `PRINTDATA`/`STRDATA`/`DATALIST` raw 块整行跳过（`PRINTV`/`PRINTFORM` 的内插表达式不查，属已知盲区）。
+  - **`#` 行位置**：函数体内出现于语句/`$`标签之后的 `#` 行（引擎原话「#行只能在函数声明后立刻使用」，且该行会被引擎忽略）；首个 `@` 前的文件级声明与函数头连续 `#` 行合法。
 - **审批可见性**：跨身份或 `requireWriteApproval` 生效时，dsh 在工具体运行前暂停等用户批准；工具成功返回意味着审批已满足（审批 UI 不在工具输出里）。
 
 失败码：`ERA_NOT_ERB` / `ERA_EDIT_RANGE`（行号越界，以 `ToolArgsError` 呈现）/ `ERA_EDIT_TOO_LARGE` / `ERA_WRITE_UNSUPPORTED_ENCODING` / `ERA_WRITE_UNMAPPED_CHAR` / `ERA_WRITE_STALE_SOURCE` / `ERA_WRITE_ENCODING_DRIFT` / `ERA_WRITE_VERIFY_FAILED` / `ERA_WRITE_FAILED`。
@@ -335,7 +339,7 @@
 
 | 工具 | 参数 | 说明 |
 |---|---|---|
-| `era_list_backups` | `path`（必填）、`limit`（1–10，默认 5） | 新的在前；返回 `{ path, count, backups }`，每行 `时间 | 字节数 | 路径` |
+| `era_list_backups` | `path`（必填）、`limit`（1–10，默认 5） | 新的在前；返回 `{ path, count, backups, writeLog }`，每行 `时间 \| 字节数 \| 路径`；`writeLog` 是该文件最近 ≤limit 条审计行（时间 \| write\|restore \| 字节 \| sha256 前 12 位 \| 备份路径），来自备份根的 `write-log.tsv`——每次成功写入/恢复各记一行，≥2000 行自动砍半，日志失败不影响已验证写入 |
 | `era_undo_edit` | `path`（必填）、`backupPath`（可选） | 缺省恢复最新备份；恢复前先把当前文件备份，所以撤销可再撤销 |
 
 恢复是**读原始字节、临时文件 + rename 写回**，不重新解码/编码，CP932、BOM、CRLF 都逐字节还原；恢复后同样做回读校验并返回 `sha256`、`verified`。只接受该文件自己的备份目录内的普通文件；路径逃逸、symlink 指向目录外、文件名不匹配都返回 `ERA_BACKUP_INVALID`，目标本身是 symlink 时也不会把链接替换掉。
@@ -564,7 +568,7 @@ npm pack --dry-run --json
 npm pack
 ```
 
-从 GitHub Release 安装时，dsh 会按 `engines.dsh`（`>=0.2.0 <0.5.0`）检查兼容性，并以精确版本写入 profile。Git 源码安装必须固定到完整 40 位 commit，且需要作者提供 `prepare`、用户开启 `allowBuilds`；当前不作为推荐路径。版本号见 `package.json`（`0.4.0`），变更记录见 [`CHANGELOG.md`](./CHANGELOG.md)。
+从 GitHub Release 安装时，dsh 会按 `engines.dsh`（`>=0.2.0 <0.5.0`）检查兼容性，并以精确版本写入 profile。Git 源码安装必须固定到完整 40 位 commit，且需要作者提供 `prepare`、用户开启 `allowBuilds`；当前不作为推荐路径。版本号见 `package.json`（`0.5.0`，源码；公开 Release 仍为 `v0.4.0`，`v0.5.0` 由 tag 触发发布），变更记录见 [`CHANGELOG.md`](./CHANGELOG.md)。
 
 ## 许可与第三方声明
 

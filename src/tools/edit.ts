@@ -16,6 +16,7 @@ import { planLineEdit } from '../domain/edit-erb.ts'
 import type { LineEditPlan } from '../domain/edit-erb.ts'
 import { encodeAs } from '../domain/encode.ts'
 import { classifyEraPath, effectiveGameRoot } from '../domain/identity.ts'
+import { lintWarnings } from '../domain/lint/erb-lint.ts'
 import { ERA_ERROR_CODES, EraFileError, readTextFile } from '../domain/read-erb.ts'
 import { structureWarnings } from '../domain/structure.ts'
 import { writeErbText } from '../domain/write-erb.ts'
@@ -186,7 +187,7 @@ export function registerEditTools(ctx: Context, config: Config): void {
         }
         if (value.diff !== undefined && value.diff.length > 0) lines.push('', 'diff:', ...value.diff)
         if (value.warnings !== undefined && value.warnings.length > 0) {
-          lines.push('', 'structure warnings (write still applied; check the block pairing and {} continuation blocks):', ...value.warnings)
+          lines.push('', 'warnings (write still applied; structure pairing, {} continuation and semantic lint):', ...value.warnings)
         }
         if (value.identity !== undefined && value.scope !== undefined) {
           lines.push('', `identity: ${value.identity} → ${value.scope}`)
@@ -237,6 +238,9 @@ export function registerEditTools(ctx: Context, config: Config): void {
 
       const diff = formatDiff(buildEditDiff(read.text, plan))
       const warnings = structureWarnings(read.text, plan.text).map(warning => warning.message)
+      warnings.push(
+        ...lintWarnings(read.text, plan.text).map(finding => finding.message),
+      )
       const root = effectiveGameRoot(config.gameRoot, read.path)
       const scope = classifyEraPath(root, read.path, config.personaRoots)
       const crossScope =

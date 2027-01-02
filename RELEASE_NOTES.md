@@ -1,82 +1,70 @@
-# dsh-era-harness 0.4.0
+# dsh-era-harness 0.5.0
 
-面向 eraTW / Emuera 的 DeepSeek Harness 插件更新：借鉴外部插件 `agent-play-plugin` 的调研结论，
-一次性补强引擎工具契约、会话治理与自测可靠性，并完成一轮代码审查修复。工具总数仍为 **23 个**
-（无新工具，扩展既有工具契约与输出）。本版本对应 tag `v0.4.0` 与 Release 资产 `dsh-era-harness-0.4.0.tgz`。
+面向 eraTW / Emuera 的 DeepSeek Harness 插件更新：借鉴外部引擎项目 `emuera-tty` 的调研结论，
+一次性落地编辑语义 lint、符号索引加载期诊断与写盘审计日志，并完成一轮代码审查修复。工具总数仍为
+**23 个**（无新工具，扩展既有工具契约 + 新域模块）。
+
+> 发布方式：由 tag `v0.5.0` 触发的 GitHub Actions 构建发布，资产为 `dsh-era-harness-0.5.0.tgz`
+>（打 tag 前本文件为 Release 正文草稿）。上一版为 `v0.4.0`。
 
 ## 本次变更
 
 ### 新增
 
-- **`era_game_control` 契约补强**：
-  - **动作后回读**：`input` / `click` / `key` / `debug` 执行后自动读一次实时状态，返回
-    `stateAfter { waitingFor, state, isWaitInput, inputType?, alive, moved, readAt }`；文本渲染追加
-    `<state-after moved="…" alive="…">`；未移动时提示先 `screen` / `state` 确认，不要盲目重发。
-  - **超时降级**：交互动作超时不再抛错，改为 `timedOut: true`、`settled: false` 并回读实时状态；
-    只读命令（`state` / `screen` / `buttons` / `log`）失败时仍抛错，但附带 `[失败现场]`（会话存活/PID、
-    引擎输出尾部、stderr 尾部）并保留 `ERA_ENGINE_COMMAND_TIMEOUT` 等错误码。
-  - **增量输出**：每次调用返回自上次控制调用以来的新增输出 `outputDelta`（≤16 KB 尾部）；超限时
-    完整文本落盘到 `%TEMP%\dsh-era-harness\<jobId>\` 并给出 `outputDeltaPath`；大结果 `resultSummary`
-    超 64 KB 同样落盘 `resultPath`。
-  - **批量动作**：新增 `actions`（≤10 项，顺序执行），返回 `results[]`；遇 `quit` 停止；某步会话退出
-    时跳过余下动作。
-  - **未读不重发**：上次控制调用之后新到的 `dialog` / `wait` 事件未读时，新的交互动作不发送，先返回
-    `pending { type, seq, text?, ageMs? }` 与 `settled=false`；批量动作整批保持不发送。
-  - **多会话与结果附带**：未给 `jobId` 且本 agent 有多个会话时，错误列出可用 id；结果带 `sessions[]`。
-  - **`quit` 返回日志尾**：`logTail`（≤4 KB）与工作目录说明。
-  - **新鲜度标注**：快照 `observedAt`、`stateAfter.readAt`、控制结果 `observedAt`。
-- **会话注册表治理**：会话记录所属 agent（`exec.agent.id`），控制调用默认只能解析本 agent 的会话；
-  每个 agent 最多同时持有 3 个会话；agent 销毁（`agent/disposed`）与插件卸载（`ctx.effect`）时自动
-  优雅关闭其会话；启动失败路径「失败即弃」（移除注册表 + 终止进程 + kill job）。
-- **协议层补强（`CliDebugSession`）**：事件带 `seq` / `at`；新增 `eventSeq()`、`eventsAfter()`、
-  `waitForEventAfter()`；`send()` 在 stdin 关闭 / 进程退出 / 已关闭时抛 `ERA_ENGINE_SESSION_ENDED`；
-  未换行输出超过 1,048,576 字符时截断并保留末尾 1000 字符；新增有界 `recentStderr()`。
-- **`era_selftest` 动作生效校验**：`smoke` / `fuzz` 每个动作前后同时比对等待态与画面，只有两者都
-  未变化才重试同一动作（最多 2 次），每次重试写 `note`，总次数进 `report.retries`；不新增失败检查项。
-- **图像附件范式模块**：新增 `src/domain/engine/imageAttach.ts`（`pngDimensions` / `attachPngImage`），
-  按「附件存储 → 模型输入模态 → 限额 → 保存」逐层探测并降级为说明，不抛错；**尚未接任何截图生产者**。
-- **包元数据**：新增 `icon.svg`（自绘鸟居标），`package.json` 增加 `./icon` 导出并纳入 `files`；
-  `README.md` 新增「引擎工具操作要点与已知陷阱」节与引擎工具 runbook。
+- **编辑语义 lint（新 `src/domain/lint/erb-lint.ts`）**，并入 `era_edit_erb` 的 `warnings` 输出，
+  与结构告警同「相对恶化才报」规则（编辑没新增问题就不报）：
+  - **字符串 `>=`/`<=` 语义陷阱**：操作数呈字符串型（`"…"` 字面量 / `STR:` 族 / `RESULTS` /
+    返回 STR 的内建调用）时提示 vanilla Emuera 把字符串 `>=`/`<=` 当严格 `<` 求值
+    （仅 EEv56-anontw/EEv57 修复），给出 `<` / `>` / `==` / `!=` 替代写法。`PRINT*` 原文行与
+    `PRINTDATA`/`STRDATA`/`DATALIST` raw 块整行跳过（`PRINTV`/`PRINTFORM` 内插表达式不查，
+    属已知盲区）。
+  - **`#` 行位置**：函数体内出现于语句/`$`标签之后的 `#` 行告警（引擎原话「#行只能在函数声明后
+    立刻使用」，且该行会被引擎忽略）；首个 `@` 前的文件级声明与函数头连续 `#` 行合法。
+- **`era_symbols` 新 `lint` 动作**（新 `src/domain/symbols/diagnostics.ts` + `system-calls.ts`）：
+  - **重复非事件函数**：同名 ≥2 定义、非 `EVENT*`，附 ≤3 个 `file:line` sites；哪个定义生效取决于
+    引擎加载顺序与文件系统排序，机器间可能不同。
+  - **内建表达式函数名覆盖**：与内建函数表（331 名）撞名的定义，detail 写明引擎门控
+    （`システム関数の上書きを許可する` 未开时加载直接报错）。语句名定义合法，有意不查。
+  - **零引用候选**：零静态引用且排除 `EVENT*`、引擎直调名（`SHOW_STATUS` / `USERCOM` / `COM<n>` /
+    `COM_ABLE<n>` / `ABLUP<n>` 等根集）与 `#FUNCTION(S)` 表达式函数；定义文件含 `CALLFORM` 族语句的
+    **整文件静默**（CALLFORM 短路）。候选 ≠ 死代码，删前先搜动态派发。
+  - `stats` 以一行 note 附三张表的全量计数。
+- **写盘审计日志（`write-erb.ts`）**：每次成功写入/恢复追加一行到备份根的 `write-log.tsv`
+  （时间、`write|restore`、目标、备份路径、字节、sha256）；≥2000 行自动砍半；日志失败绝不影响
+  已验证写入。`era_list_backups` 返回增 `writeLog` 并渲染。
 
 ### 改进
 
-- 会话按 agent 归属后，其他 agent 的 `jobId` 不可控制（报 `forbidden` 并列出本 agent 可用 id）；
-  无主会话（旧调用/测试）仍对所有 agent 可见；同一引擎路径仍全局只能一个会话。
-- `era_game_control` 输出 schema 扩展（`stateAfter` / `settled` / `timedOut` / `pending` / `logTail` /
-  `notes` / `outputDelta*` / `sessions` / `results` / `observedAt`）；`era_selftest` 报告 schema 新增 `retries`。
-- 版本号 `0.3.0` → `0.4.0`；`engines.dsh` 保持 `>=0.2.0 <0.5.0` 不变。
+- `era_edit_erb` warnings 并入语义 lint 结果（渲染标题改为 warnings）；schema 不变。
+- `era_symbols` 输出 schema 增 `duplicates` / `builtinOverrides` / `neverCalled`；描述更新。
+- `era_list_backups` 输出 schema 增 `writeLog: string[]`；描述更新。
+- 版本号 `0.4.0` → `0.5.0`；`engines.dsh` 保持 `>=0.2.0 <0.5.0` 不变。
 
-### 修复（代码审查，2027-01-02）
+### 修复（代码审查，2027-01-03）
 
-- `CliDebugSession.dispose()` 先置 `disposed` 再调 `kill()` 导致从不终止存活子进程（握手失败会泄漏引擎进程）→ 先 kill 再置位，并在移除监听后补挂空 `error` 监听。
-- `readOutput()` 在未换行缓冲内续读时重复吐出头部，且共享 `TextDecoder` 的 `stream:true` 会串字节 → 按字节切片、去掉流式解码。
-- `recentOutput()` / `recentStderr()` 对单条超长最新行不裁剪 → 取末尾字节并加 `…` 前缀，守住 ≤16 KB 快照契约。
-- 批量 `actions` 的 item notes 在顶层重复渲染 → 只保留在 `results[i].notes`。
-- 未读守卫固定 50 条窗口会漏掉最早的未读 `wait` / `dialog` → 扫描全部保留事件。
-- 落盘文件名同毫秒互相覆盖、`safeFilePart('..')` 可越出目录 → 加计数器、拒绝纯点名。
-- 动作前实时 `state` 读失败时静默用缓存基线误报「动作未生效」→ 明确标注并抑制强结论；`status` 读失败补说明。
-- `imageAttach`：`requestHeader()` 异常穿透、`pngDimensions` 不校验 `IHDR` → 降级为说明并校验首块类型。
+- 内建覆盖检查初版连语句名表一起查（`@ADDCHARA` 等语句名函数会被误报）→ 对照 emuera-tty 对引擎
+  `CheckUserLabelName` 的复刻收窄到内建**表达式函数**名。
+- `era_symbols stats` 的 lint 计数初版复用 `limit=50` 截断数组，大语料下失真 → 无上限扫描、
+  note 报全量计数。
 
 ### 验证
 
 - `npm run typecheck`：0 错误。
-- `npm test`：**502 tests / 497 pass / 5 skipped / 0 fail / 106 suites**
-  （跳过项为 2 条 `ERATW_GAMEDIR` 语料闸 + 3 条 Windows 符号链接权限用例）；相对 0.3.0 的 471 例新增 31 例。
+- `npm test`：**538 tests / 533 pass / 5 skipped / 0 fail / 112 suites**
+  （跳过项为 2 条 `ERATW_GAMEDIR` 语料闸 + 3 条 Windows 符号链接权限用例）；相对 0.4.0 的 502 例新增 36 例。
 - `npm run build`：成功，`lib/client.js` 40 modules / 255,432 bytes。
-- `npm pack --dry-run`：455 个文件，包含预构建 `lib/`、`cordis.patch.yml`、`locale/zh.json`、`icon.svg` 与六份 NOTICE。
-- **未做/未验证**：真实 Emuera 进程上重跑新控制契约（仅单测 + fake 子进程）；`imageAttach` 未接截图工具；
-  dsh 桌面端实机走查新渲染文案。
+- **未做/未验证**：dsh 桌面端实机走查新渲染文案；真实工程 `era_symbols lint` 全量统计待回填。
 
 ## 安装
 
-> 本 Release 资产为 `dsh-era-harness-0.4.0.tgz`（tag `v0.4.0`）。上一版为 `v0.3.0`。
+> 本 Release 资产为 `dsh-era-harness-0.5.0.tgz`（tag `v0.5.0`）。上一版为 `v0.4.0`。
 
-1. 下载 Release 的 `dsh-era-harness-0.4.0.tgz`。
+1. 下载 Release 的 `dsh-era-harness-0.5.0.tgz`。
 2. 桌面版：Plugins（插件）→ Add plugin（添加插件）→ 选中该 `.tgz`。
 3. CLI：
 
    ```sh
-   npx @deepseek-ai/dsh plugin --profile web add "https://github.com/1438998005/dsh-era-harness/releases/download/v0.4.0/dsh-era-harness-0.4.0.tgz"
+   npx @deepseek-ai/dsh plugin --profile web add "https://github.com/1438998005/dsh-era-harness/releases/download/v0.5.0/dsh-era-harness-0.5.0.tgz"
    npx @deepseek-ai/dsh --profile web --dump-config
    ```
 
@@ -92,8 +80,10 @@
 - Windows 10/11 为完整支持；`era_selftest` 的隐藏窗口和 `era_game_start` 需要本机
   `Emuera.exe`。只读、编辑、符号、日志与 Client UI 不依赖特定游戏引擎。
 - 需要自备 eraTW / Emuera 工程；插件不附带游戏本体或引擎，也不携带游戏脚本正文或素材。
-- 引擎控制的新契约（`stateAfter` / 超时降级 / 未读守卫 / 增量输出 / 批量动作）尚未在真实 Emuera 进程上
-  重跑验证；`era_selftest` 的隐藏窗口仍是过渡方案（需要交互式桌面，不是真正无头）。
+- 语义 lint 与符号 lint 均为**告警不阻断**：候选 ≠ 死代码，删除前先检索动态派发；
+  `PRINTV`/`PRINTFORM` 内插表达式不查字符串比较，属已知盲区。
+- `era_symbols lint` 未在真实工程回填全量统计；`era_game_control` 的 v0.4.0 新契约尚未在真实
+  Emuera 进程上重跑验证；`era_selftest` 的隐藏窗口仍是过渡方案（需要交互式桌面）。
 - 图像附件模块 `imageAttach` 只是范式模块，当前没有任何截图生产者；模型视觉能力未接入。
 - 一键更新 v1 不支持 `.zip`、分页目录树 API、窗口化合并与 `/era-update` 命令；
   GitGud 源只走 `archive.tar.gz` 端点。

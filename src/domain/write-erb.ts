@@ -14,7 +14,7 @@
  */
 
 import { createHash, randomBytes } from 'node:crypto'
-import { copyFile, lstat, mkdir, open, readdir, readFile, rename, rm, stat } from 'node:fs/promises'
+import { appendFile, copyFile, lstat, mkdir, open, readFile, readdir, rename, rm, stat, writeFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:path'
 import type { ErbEncoding } from './encoding.ts'
@@ -24,6 +24,13 @@ import { EraFileError } from './read-erb.ts'
 
 /** How many backups per file are kept. */
 const MAX_BACKUPS_PER_FILE = 5
+
+/** Name of the audit log inside the backup root; one row per successful write or restore. */
+const WRITE_LOG_NAME = 'write-log.tsv'
+/** When the audit log grows past this many rows it is halved before the next append. */
+const WRITE_LOG_TRIM_AT = 2000
+/** Rows kept after a trim. */
+const WRITE_LOG_TRIM_KEEP = 1000
 
 /** Write the temp file and force its bytes to disk before rename. */
 async function writeTempFileSync(temp: string, bytes: Uint8Array, signal?: AbortSignal): Promise<void> {
@@ -228,6 +235,103 @@ export function defaultBackupRoot(): string {
   return join(base, 'dsh-era-harness', 'backups')
 }
 
+/** One audit-log row: what was written, when, and how to trace it. */
+export interface WriteLogRow {
+  /** ISO timestamp of the write. */
+  at: string
+  /** `write` for an edit, `restore` for an undo. */
+  outcome: 'write' | 'restore'
+  /** Absolute target path. */
+  target: string
+  /** Absolute backup path, or an empty string when the file was new. */
+  backup: string
+  /** Bytes on disk after the operation. */
+  bytes: number
+  /** SHA-256 of the bytes verified by read-back. */
+  sha256: string
+}
+
+/**
+ * Absolute path of the audit log, for tools that want to point at it.
+ * @param options - optional backup root override.
+ * @returns the log file path.
+ */
+export function writeLogPath(options: Pick<WriteOptions, 'backupRoot'> = {}): string {
+  return join(options.backupRoot ?? defaultBackupRoot(), WRITE_LOG_NAME)
+}
+
+/**
+ * Append one row to the audit log, halving it when it grows past the cap.
+ *
+ * A logging failure must never fail the write it records, so every error here
+ * is swallowed by design — the write itself already succeeded and verified.
+ *
+ * @param backupRoot - root that also holds the backups.
+ * @param row - the row to append.
+ */
+async function appendWriteLog(backupRoot: string, row: WriteLogRow): Promise<void> {
+  try {
+    await mkdir(backupRoot, { recursive: true })
+    const path = join(backupRoot, WRITE_LOG_NAME)
+    const line = `${row.at}\t${row.outcome}\t${row.target}\t${row.backup}\t${String(row.bytes)}\t${row.sha256}\n`
+    let existing = ''
+    try {
+      existing = await readFile(path, 'utf8')
+    } catch {
+      /* first entry */
+    }
+    const lines = existing === '' ? [] : existing.split('\n').filter(l => l !== '')
+    if (lines.length >= WRITE_LOG_TRIM_AT) {
+      lines.splice(0, lines.length - WRITE_LOG_TRIM_KEEP)
+    }
+    lines.push(line.trimEnd())
+    await writeFile(path, `${lines.join('\n')}\n`, 'utf8')
+  } catch {
+    /* the audit log is best-effort; never fail a verified write over it */
+  }
+}
+
+/**
+ * Read the audit-log rows for one target, newest first.
+ *
+ * @param target - absolute file path to filter by.
+ * @param options - optional backup root override.
+ * @param limit - maximum rows (default 5).
+ * @returns matching rows, or an empty list when the log is absent or unreadable.
+ */
+export async function readWriteLog(
+  target: string,
+  options: Pick<WriteOptions, 'backupRoot'> = {},
+  limit = 5,
+): Promise<WriteLogRow[]> {
+  let text: string
+  try {
+    text = await readFile(writeLogPath(options), 'utf8')
+  } catch {
+    return []
+  }
+  const wanted = resolve(target)
+  const rows: WriteLogRow[] = []
+  for (const line of text.split('\n')) {
+    if (line === '') continue
+    const parts = line.split('\t')
+    if (parts.length !== 6) continue
+    const [at, outcome, targetField, backup, bytes, sha256] = parts
+    if (targetField === undefined || resolve(targetField) !== wanted) continue
+    if (outcome !== 'write' && outcome !== 'restore') continue
+    const size = Number.parseInt(bytes ?? '', 10)
+    rows.push({
+      at: at ?? '',
+      outcome,
+      target: targetField,
+      backup: backup ?? '',
+      bytes: Number.isSafeInteger(size) ? size : 0,
+      sha256: sha256 ?? '',
+    })
+  }
+  return rows.reverse().slice(0, Math.max(1, limit))
+}
+
 /**
  * Directory holding the backups of one file.
  * @param backupRoot - root for all backups.
@@ -418,6 +522,16 @@ export async function restoreErbBackup(
       ERA_WRITE_ERROR_CODES.VERIFY_FAILED,
     )
   }
+
+  await appendWriteLog(options.backupRoot ?? defaultBackupRoot(), {
+    at: new Date().toISOString(),
+    outcome: 'restore',
+    target,
+    backup: source,
+    bytes: bytes.byteLength,
+    sha256: sha256Hex(bytes),
+  })
+
   return {
     restoredFrom: source,
     backupOfCurrent,
@@ -551,6 +665,15 @@ export async function writeErbText(
       ERA_WRITE_ERROR_CODES.VERIFY_FAILED,
     )
   }
+
+  await appendWriteLog(options.backupRoot ?? defaultBackupRoot(), {
+    at: new Date().toISOString(),
+    outcome: 'write',
+    target,
+    backup: backupPath ?? '',
+    bytes: bytes.byteLength,
+    sha256: sha256Hex(bytes),
+  })
 
   return {
     backupPath,

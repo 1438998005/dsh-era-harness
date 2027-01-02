@@ -15,6 +15,8 @@ import type { Context } from '@deepseek-ai/cordis'
 import { defineTool, ToolArgsError } from '@deepseek-ai/dsh-tools'
 import { isAbsolute } from 'node:path'
 import type { Config } from '../config.ts'
+import { symbolDiagnostics, NEVER_CALLED_NOTE } from '../domain/symbols/diagnostics.ts'
+import type { BuiltinOverrideRow, DuplicateFunctionRow, NeverCalledRow } from '../domain/symbols/diagnostics.ts'
 import { buildSymbolIndex, lookup, referencesByFile, unresolvedReferences } from '../domain/symbols/index.ts'
 import type { SymbolDefinition, SymbolIndex } from '../domain/symbols/types.ts'
 import { describeBuiltin, findBuiltin } from '../domain/reference/builtins.ts'
@@ -72,6 +74,10 @@ interface SymbolsReport {
   byKind: FileCount[]
   byFile: FileCount[]
   unresolved: Array<{ name: string; via: string; file: string; line: number }>
+  /** `lint` action only: load-warning style diagnostics. */
+  duplicates: DuplicateFunctionRow[]
+  builtinOverrides: BuiltinOverrideRow[]
+  neverCalled: NeverCalledRow[]
   notes: string[]
 }
 
@@ -157,6 +163,28 @@ function formatSymbols(report: SymbolsReport): string {
     return lines.join('\n')
   }
 
+  if (report.action === 'lint') {
+    lines.push(head)
+    lines.push(`load-warning diagnostics (mirrors the engine's 警告Lv pass; all advisory):`)
+    lines.push('', `duplicate non-event functions: ${report.duplicates.length}`)
+    for (const row of report.duplicates) {
+      lines.push(`  ${row.key} ×${row.count} — ${row.sites}`)
+    }
+    if (report.duplicates.length === 0) lines.push('  (none)')
+    lines.push('', `builtin overrides: ${report.builtinOverrides.length}`)
+    for (const row of report.builtinOverrides) {
+      lines.push(`  ${row.key} — ${row.detail} — ${row.file}:${row.line}`)
+    }
+    if (report.builtinOverrides.length === 0) lines.push('  (none)')
+    lines.push('', `never-called candidates: ${report.neverCalled.length}`)
+    for (const row of report.neverCalled) {
+      lines.push(`  ${row.key} — ${row.file}:${row.line}`)
+    }
+    if (report.neverCalled.length === 0) lines.push('  (none)')
+    for (const note of report.notes) lines.push('', `note: ${note}`)
+    return lines.join('\n')
+  }
+
   if (report.action === 'unresolved') {
     lines.push(head)
     lines.push(`unresolved statement references: ${report.unresolvedCount} total, showing ${report.unresolved.length}`)
@@ -235,15 +263,20 @@ export function registerSymbolTools(ctx: Context, config: Config): void {
       'Query a project-wide ERB symbol index: where a function/label/macro is defined, who calls it, '
       + 'and which CALL/JUMP/GOTO/CALLSHARP targets have no definition (CALLSHARP is resolved against '
       + 'plugin DLLs under Plugins/ or plugins/). Read this before renaming a function or '
-      + 'before writing a helper that may already exist. Indexes .erb and .erh under ERB/ (or under the '
+      + 'before writing a helper that may already exist. The lint action reports load-warning '
+      + 'diagnostics: duplicate non-event functions, functions that shadow built-in expression functions '
+      + '(the engine warns or errors at load), and never-called candidates (CALLFORM files, event functions '
+      + 'and engine-dispatched names excluded). '
+      + 'Indexes .erb and .erh under ERB/ (or under the '
       + 'given root). The first call reads the whole tree; later calls re-read only changed files.',
     parameters: {
       action: {
         type: 'string',
-        enum: ['stats', 'find', 'refs', 'list', 'unresolved'],
+        enum: ['stats', 'find', 'refs', 'list', 'unresolved', 'lint'],
         required: true,
         description: 'stats = index summary; find = definitions + per-file reference counts; '
-          + 'refs = reference sites; list = browse definitions; unresolved = dead CALL/JUMP/GOTO/CALLSHARP targets',
+          + 'refs = reference sites; list = browse definitions; unresolved = dead CALL/JUMP/GOTO/CALLSHARP targets; '
+          + 'lint = load-warning diagnostics (duplicate non-event functions, builtin overrides, never-called candidates)',
       },
       name: { type: 'string', description: 'Symbol name for find/refs; case is ignored' },
       root: { type: 'string', description: 'Absolute project root; defaults to config.gameRoot, then the session workspace' },
@@ -339,6 +372,46 @@ export function registerSymbolTools(ctx: Context, config: Config): void {
               },
             },
           },
+          duplicates: {
+            type: 'array',
+            items: {
+              type: 'object',
+              additionalProperties: false,
+              properties: {
+                name: { type: 'string' },
+                key: { type: 'string' },
+                count: { type: 'number' },
+                sites: { type: 'string' },
+              },
+            },
+          },
+          builtinOverrides: {
+            type: 'array',
+            items: {
+              type: 'object',
+              additionalProperties: false,
+              properties: {
+                name: { type: 'string' },
+                key: { type: 'string' },
+                detail: { type: 'string' },
+                file: { type: 'string' },
+                line: { type: 'number' },
+              },
+            },
+          },
+          neverCalled: {
+            type: 'array',
+            items: {
+              type: 'object',
+              additionalProperties: false,
+              properties: {
+                name: { type: 'string' },
+                key: { type: 'string' },
+                file: { type: 'string' },
+                line: { type: 'number' },
+              },
+            },
+          },
           notes: { type: 'array', items: { type: 'string' } },
         },
       },
@@ -403,12 +476,37 @@ export function registerSymbolTools(ctx: Context, config: Config): void {
         byKind: [],
         byFile: [],
         unresolved: [],
+        duplicates: [],
+        builtinOverrides: [],
+        neverCalled: [],
         notes: [],
       }
       if (index.truncated) base.notes.push('the file walk hit its ceiling; the index covers only part of the tree')
       if (index.skippedFiles > 0) base.notes.push(`${index.skippedFiles} file(s) skipped as unreadable or oversized`)
 
-      if (action === 'stats') return base
+      if (action === 'stats') {
+        // Counts must be exact even past the row cap, so stats runs the scan
+        // unbounded and reports the numbers as a note; the rows themselves
+        // stay empty to keep the payload small.
+        const diagnostics = symbolDiagnostics(index, Number.MAX_SAFE_INTEGER)
+        base.notes.push(
+          `lint: ${diagnostics.duplicates.length} duplicate non-event function(s) `
+          + `· ${diagnostics.builtinOverrides.length} builtin override(s) `
+          + `· ${diagnostics.neverCalled.length} never-called candidate(s) — action=lint for rows`,
+        )
+        return base
+      }
+
+      if (action === 'lint') {
+        const diagnostics = symbolDiagnostics(index, Math.floor(limit))
+        base.duplicates = diagnostics.duplicates
+        base.builtinOverrides = diagnostics.builtinOverrides
+        base.neverCalled = diagnostics.neverCalled
+        if (diagnostics.truncated) base.notes.push('a lint list was cut to the row limit; raise limit for the rest')
+        if (base.neverCalled.length > 0) base.notes.push(NEVER_CALLED_NOTE)
+        else base.notes.push('no never-called candidate outside the conservative exclusions')
+        return base
+      }
 
       if (action === 'unresolved') {
         const rows = unresolvedReferences(index, Math.floor(limit))

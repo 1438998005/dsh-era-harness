@@ -126,6 +126,8 @@ export interface SymbolIndex {
   labelRefs: Map<string, SymbolReference[]>
   /** References whose target was a formed string and cannot be resolved. */
   formedCalls: number
+  /** Relative paths (forward slashes) of files that contain at least one CALLFORM-family statement. */
+  formedCallFiles: Set<string>
   /** `{}` continuation problems across the tree; the edit tool reports them per file. */
   issues: number
   /** Plugin directory name under the root (`Plugins` / `plugins`); empty when absent. */

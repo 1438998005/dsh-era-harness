@@ -2,10 +2,68 @@
 
 All notable changes to `dsh-era-harness` are recorded here.
 
-The project is at `0.4.0` (2027-01-02). Release tag `v0.4.0` is built and published by the
-tag-triggered GitHub Actions workflow as `dsh-era-harness-0.4.0.tgz`; the previous release is
-`v0.3.0` (`dsh-era-harness-0.3.0.tgz`). The npm package is not published yet. The repository was
-initialized on 2026-12-13.
+The project is at `0.5.0` (2027-01-03, source; not yet published). The latest published release is
+`v0.4.0` (2027-01-02), built by the tag-triggered GitHub Actions workflow as
+`dsh-era-harness-0.4.0.tgz`; the release before that is `v0.3.0` (`dsh-era-harness-0.3.0.tgz`).
+The npm package is not published yet. The repository was initialized on 2026-12-13.
+
+## 0.5.0 - 2027-01-03
+
+> 本版本按外部引擎项目 `emuera-tty` 的调研结论（`知识库/22`），一次性落地编辑语义 lint、符号索引
+> 加载期诊断与写盘审计日志，并完成一轮代码审查修复（内建覆盖口径收窄、stats 计数截断）。工具总数
+> 仍为 **23 个**（无新工具，扩展既有工具契约 + 新域模块）；版本号 `0.4.0` → `0.5.0`；
+> `engines.dsh` 保持 `>=0.2.0 <0.5.0` 不变；尚未打 tag / 发布 GitHub Release；npm 未发布。
+
+### Added
+
+- **编辑语义 lint（新 `src/domain/lint/erb-lint.ts`）**，并入 `era_edit_erb` 的 `warnings` 输出，
+  与结构告警同「相对恶化才报」规则（编辑没新增问题就不报）：
+  - **字符串 `>=`/`<=` 语义陷阱**：操作数呈字符串型（`"…"` 字面量 / `STR:`、`STRNAME:`、
+    `SAVEDATA_TEXT:` / `RESULTS` / 返回 STR 的内建调用，内建表复用 emuera-lsp 数据）时提示
+    vanilla Emuera 把字符串 `>=`/`<=` 当严格 `<` 求值（仅 EEv56-anontw/EEv57 修复），给出
+    `<`/`>`/`==`/`!=` 替代写法。`PRINT*` 原文行与 `PRINTDATA`/`STRDATA`/`DATALIST` raw 块整行跳过
+    （`PRINTV`/`PRINTFORM` 内插表达式不查，属已知盲区）。
+  - **`#` 行位置**：函数体内出现于语句/`$`标签之后的 `#` 行告警（引擎原话「#行只能在函数声明后
+    立刻使用」，且该行会被引擎忽略）；首个 `@` 前的文件级声明与函数头连续 `#` 行合法。
+- **`era_symbols` 新 `lint` 动作**（新 `src/domain/symbols/diagnostics.ts` + `system-calls.ts`）：
+  - **重复非事件函数**：同名 ≥2 定义、非 `EVENT*`，附 ≤3 个 `file:line` sites；哪个定义生效取决于
+    引擎加载顺序与文件系统排序，机器间可能不同。
+  - **内建表达式函数名覆盖**：与 emuera-lsp 内建函数表（331 名）撞名的定义，detail 写明引擎门控
+    （`システム関数の上書きを許可する` 未开时加载直接报错）。**语句名定义合法，有意不查**
+    （引擎 `CheckUserLabelName` 只守卫表达式函数名）。
+  - **零引用候选**：零静态引用且排除 `EVENT*`、引擎直调名（`SHOW_STATUS`/`USERCOM`/`COM<n>`/
+    `COM_ABLE<n>`/`ABLUP<n>` 等根集）与 `#FUNCTION(S)` 表达式函数；定义文件含 `CALLFORM` 族语句的
+    **整文件静默**（CALLFORM 短路，`SymbolIndex` 新增 `formedCallFiles`）。候选 ≠ 死代码。
+  - `stats` 以一行 note 附三张表的**全量计数**（无上限扫描）；`lint` 动作输出受 `limit` 约束并给截断 note。
+- **写盘审计日志（`write-erb.ts`）**：每次成功写入/恢复追加一行到备份根的 `write-log.tsv`
+  （时间、`write|restore`、目标、备份路径、字节、sha256）；≥2000 行自动砍半保留 1000；
+  日志失败绝不影响已验证写入。`era_list_backups` 返回增 `writeLog`（该文件最近 ≤limit 条审计行）并渲染。
+
+### Changed
+
+- `era_edit_erb` warnings 并入语义 lint 结果，渲染标题改为「warnings (write still applied; structure
+  pairing, {} continuation and semantic lint)」；schema 不变（`warnings: string[]`）。
+- `era_symbols` 输出 schema 增 `duplicates` / `builtinOverrides` / `neverCalled`（lint 动作填充）；
+  工具描述更新。
+- `era_list_backups` 输出 schema 增 `writeLog: string[]`；描述更新。
+- 版本号 `0.4.0` → `0.5.0`。
+
+### Fixed（代码审查，2027-01-03）
+
+- 内建覆盖检查初版连语句名表一起查（`@ADDCHARA` 等会被误报）→ 对照 emuera-tty `parser.rs` 对引擎
+  `CheckUserLabelName` 的复刻收窄到**内建表达式函数名**；`BuiltinOverrideRow` 去掉 `kind` 字段。
+- `era_symbols stats` 的 lint 计数初版复用 `limit=50` 的截断数组，大语料下失真 → stats 无上限扫描、
+  以 note 报全量计数，截断行只归 `lint` 动作。
+
+### Tests（2027-01-03）
+
+- `npm run typecheck`：0 错误。
+- `npm test`：**538 tests / 533 pass / 5 skipped / 0 fail / 112 suites**（跳过项为 2 条 `ERATW_GAMEDIR`
+  语料闸 + 3 条 Windows 符号链接权限用例）；相对 0.4.0 的 502 例新增 36 例。
+- 新增：`test/lint.test.ts`（20 例）、`test/symbol-lint.test.ts`（11 例）、`test/write-log.test.ts`（5 例）。
+- `npm run build`：成功，`lib/client.js` 40 modules / 255,432 bytes。
+- **未做/未验证**：dsh 桌面端实机走查新渲染；真实工程 `era_symbols lint` 全量统计（真值待回填）；
+  GitHub Release 由 tag `v0.5.0` 触发，**尚未打 tag**。
 
 ## 0.4.0 - 2027-01-02
 

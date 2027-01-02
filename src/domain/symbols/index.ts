@@ -133,6 +133,7 @@ export async function buildSymbolIndex(root: string, options: BuildOptions = {})
   const macros = new Map<string, SymbolDefinition[]>()
   const functionRefs = new Map<string, SymbolReference[]>()
   const labelRefs = new Map<string, SymbolReference[]>()
+  const formedCallFiles = new Set<string>()
   let codeLines = 0
   let formedCalls = 0
   let issues = 0
@@ -156,6 +157,7 @@ export async function buildSymbolIndex(root: string, options: BuildOptions = {})
 
     const cached = FILE_CACHE.get(file)
     let symbols: FileSymbols
+    const relPath = relative(rootAbs, file).split(sep).join('/')
     if (options.refresh !== true && cached !== undefined && cached.mtimeMs === info.mtimeMs && cached.size === info.size) {
       symbols = cached.symbols
     } else {
@@ -176,7 +178,7 @@ export async function buildSymbolIndex(root: string, options: BuildOptions = {})
       }
       symbols = extractFileSymbols(read.text, {
         path: file,
-        relative: relative(rootAbs, file).split(sep).join('/'),
+        relative: relPath,
       })
       FILE_CACHE.set(file, { mtimeMs: info.mtimeMs, size: info.size, symbols })
       reReadFiles += 1
@@ -185,6 +187,7 @@ export async function buildSymbolIndex(root: string, options: BuildOptions = {})
     codeLines += symbols.codeLines
     formedCalls += symbols.formedCalls
     issues += symbols.issues
+    if (symbols.formedCalls > 0) formedCallFiles.add(relPath)
     for (const definition of symbols.functions) push(functions, definition.key, definition)
     for (const definition of symbols.macros) push(macros, definition.key, definition)
     for (const definition of symbols.labels) {
@@ -216,6 +219,7 @@ export async function buildSymbolIndex(root: string, options: BuildOptions = {})
     functionRefs,
     labelRefs,
     formedCalls,
+    formedCallFiles,
     issues,
     pluginDir: pluginScan.dir,
     pluginDlls: pluginScan.dllCount,

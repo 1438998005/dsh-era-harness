@@ -14,7 +14,7 @@ import { defineTool, ToolArgsError } from '@deepseek-ai/dsh-tools'
 import type { Config } from '../config.ts'
 import { classifyEraPath, effectiveGameRoot } from '../domain/identity.ts'
 import { EraFileError } from '../domain/read-erb.ts'
-import { listBackups, restoreErbBackup } from '../domain/write-erb.ts'
+import { listBackups, readWriteLog, restoreErbBackup, writeLogPath } from '../domain/write-erb.ts'
 import type { BackupEntry } from '../domain/write-erb.ts'
 
 /** Default number of backups shown. */
@@ -28,6 +28,16 @@ export function formatBackupEntry(entry: BackupEntry): string {
 }
 
 /**
+ * Render one audit-log row for the model.
+ * @param row - one write-log entry.
+ * @returns compact text.
+ */
+export function formatWriteLogRow(row: { at: string; outcome: string; backup: string; bytes: number; sha256: string }): string {
+  const backup = row.backup === '' ? '(new file)' : row.backup
+  return `${row.at} | ${row.outcome} | ${row.bytes} bytes | sha256 ${row.sha256.slice(0, 12)}… | ${backup}`
+}
+
+/**
  * Register the backup listing and restore tools.
  * @param ctx - plugin context with the `tools` service injected.
  * @param config - resolved plugin configuration.
@@ -36,8 +46,10 @@ export function registerUndoTools(ctx: Context, config: Config): void {
   ctx.tools.register(defineTool({
     name: 'era_list_backups',
     description:
-      'List the byte-level backups of one .erb file, newest first. Use the returned path with '
-      + 'era_undo_edit. Backups live outside the project tree and are capped at five per file.',
+      'List the byte-level backups of one .erb file, newest first, plus the recent audit-log rows '
+      + 'of writes and restores for that file. Use the returned path with era_undo_edit. Backups live '
+      + 'outside the project tree and are capped at five per file; the audit log keeps a bounded '
+      + 'history at ' + '%LOCALAPPDATA%\\dsh-era-harness\\backups\\write-log.tsv.',
     parameters: {
       path: { type: 'string', required: true, description: 'Absolute path to the .erb file' },
       limit: { type: 'number', description: 'How many entries to show, 1-10, default 5' },
@@ -50,6 +62,7 @@ export function registerUndoTools(ctx: Context, config: Config): void {
           path: { type: 'string' },
           count: { type: 'number' },
           backups: { type: 'array', items: { type: 'string' } },
+          writeLog: { type: 'array', items: { type: 'string' } },
         },
       },
       render: (_args, value) => {
@@ -58,6 +71,11 @@ export function registerUndoTools(ctx: Context, config: Config): void {
         const lines = [`${value.path ?? ''} — ${count} backup(s), newest first`]
         if (backups.length === 0) lines.push('(no backups: this file has not been written through era_edit_erb yet)')
         else lines.push(...backups)
+        const writeLog = value.writeLog ?? []
+        if (writeLog.length > 0) {
+          lines.push('', `recent writes/restores (audit log ${writeLogPath()}):`)
+          lines.push(...writeLog)
+        }
         return [{ type: 'text', text: lines.join('\n') }]
       },
     },
@@ -71,10 +89,12 @@ export function registerUndoTools(ctx: Context, config: Config): void {
       }
       const entries = await listBackups(args.path)
       const shown = entries.slice(0, Math.floor(limit))
+      const logRows = await readWriteLog(args.path, {}, Math.floor(limit))
       return {
         path: args.path,
         count: entries.length,
         backups: shown.map(formatBackupEntry),
+        writeLog: logRows.map(formatWriteLogRow),
       }
     },
   }))
